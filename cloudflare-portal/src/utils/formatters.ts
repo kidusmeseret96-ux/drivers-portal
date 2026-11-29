@@ -187,7 +187,11 @@ export function parseCsvText(csvText: string): {headers: string[]; rows: string[
   let currentRow: string[] = [];
   let currentField = '';
   let inQuotes = false;
-  const text = csvText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+  const text = csvText
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .trim();
   if (!text) return {headers: [], rows: []};
 
   for (let i = 0; i < text.length; i++) {
@@ -239,7 +243,7 @@ export function downloadCsv(
     headers.map(escapeCell).join(','),
     ...rows.map((row) => row.map(escapeCell).join(',')),
   ];
-  const blob = new Blob([lines.join('\n')], {type: 'text/csv;charset=utf-8;'});
+  const blob = new Blob(['\uFEFF', lines.join('\n')], {type: 'text/csv;charset=utf-8;'});
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;

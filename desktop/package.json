@@ -2,6 +2,8 @@
   "name": "routeledger-adama-desktop",
   "private": true,
   "version": "1.0.0",
+  "description": "Standalone Windows desktop registry for Adama Heavy Truck Drivers Edir.",
+  "author": "Adama Heavy Truck Drivers Edir",
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",

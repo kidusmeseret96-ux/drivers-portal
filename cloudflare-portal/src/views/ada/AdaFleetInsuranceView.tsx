@@ -1,5 +1,6 @@
 import React, {useMemo, useState} from 'react';
 import {Download, FileCheck2, FileText, Search, ShieldAlert, ShieldCheck, Truck, Upload} from 'lucide-react';
+import {AmharicTextInput} from '../../components/AmharicInput';
 import {ModalShell} from '../../components/ModalShell';
 import {NoticeSheetModal} from '../../components/NoticeSheetModal';
 import {StatusText} from '../../components/StatusText';
@@ -317,10 +318,10 @@ export const AdaFleetInsuranceView: React.FC<AdaFleetInsuranceViewProps> = ({
       <div className="ada-surface flex flex-col gap-3 rounded-xl border p-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="relative flex-1 max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
+          <AmharicTextInput
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onValueChange={setSearchQuery}
             placeholder={translate(lang, 'membersSearchPlaceholder')}
             className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
           />
@@ -447,10 +448,11 @@ export const AdaFleetInsuranceView: React.FC<AdaFleetInsuranceViewProps> = ({
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 {translate(lang, 'colVehiclePlate')}
               </label>
-              <input
+              <AmharicTextInput
+                disableAmharic
                 type="text"
                 value={vehiclePlate}
-                onChange={(e) => setVehiclePlate(e.target.value)}
+                onValueChange={setVehiclePlate}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs uppercase text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
@@ -458,10 +460,10 @@ export const AdaFleetInsuranceView: React.FC<AdaFleetInsuranceViewProps> = ({
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 {translate(lang, 'vehicleMakeModel')}
               </label>
-              <input
+              <AmharicTextInput
                 type="text"
                 value={vehicleMakeModel}
-                onChange={(e) => setVehicleMakeModel(e.target.value)}
+                onValueChange={setVehicleMakeModel}
                 placeholder="e.g. Sinotruk HOWO 371"
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
@@ -470,10 +472,11 @@ export const AdaFleetInsuranceView: React.FC<AdaFleetInsuranceViewProps> = ({
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 {translate(lang, 'trailerPlateChassis')}
               </label>
-              <input
+              <AmharicTextInput
+                disableAmharic
                 type="text"
                 value={trailerPlateOrChassis}
-                onChange={(e) => setTrailerPlateOrChassis(e.target.value)}
+                onValueChange={setTrailerPlateOrChassis}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs uppercase text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
@@ -493,10 +496,10 @@ export const AdaFleetInsuranceView: React.FC<AdaFleetInsuranceViewProps> = ({
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 {translate(lang, 'insuranceProvider')}
               </label>
-              <input
+              <AmharicTextInput
                 type="text"
                 value={insuranceProvider}
-                onChange={(e) => setInsuranceProvider(e.target.value)}
+                onValueChange={setInsuranceProvider}
                 placeholder="Ethiopian Insurance Corp / Nyala / Awash"
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
@@ -505,10 +508,11 @@ export const AdaFleetInsuranceView: React.FC<AdaFleetInsuranceViewProps> = ({
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 {translate(lang, 'insurancePolicyNo')}
               </label>
-              <input
+              <AmharicTextInput
+                disableAmharic
                 type="text"
                 value={insurancePolicyNumber}
-                onChange={(e) => setInsurancePolicyNumber(e.target.value)}
+                onValueChange={setInsurancePolicyNumber}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs uppercase text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>

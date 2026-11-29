@@ -22,6 +22,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import {AmharicKeyboardToggle, AmharicTypingProvider} from './components/AmharicInput';
 import {LoginScreen} from './components/LoginScreen';
 import {PWAInstallButton} from './components/PWAInstallButton';
 import {
@@ -217,8 +218,10 @@ export default function App() {
   const userInitials = useMemo(
     () =>
       settings.currentUserName
-        .split(' ')
-        .map((n) => n[0])
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((n) => Array.from(n)[0] || '')
         .slice(0, 2)
         .join('')
         .toUpperCase() || 'AD',
@@ -576,10 +579,15 @@ export default function App() {
       : '';
 
   if (!isLoading && settings.requireLogin !== false && !isUnlocked) {
-    return <LoginScreen settings={settings} onUnlock={() => setIsUnlocked(true)} />;
+    return (
+      <AmharicTypingProvider>
+        <LoginScreen settings={settings} onUnlock={() => setIsUnlocked(true)} />
+      </AmharicTypingProvider>
+    );
   }
 
   return (
+    <AmharicTypingProvider>
     <div className="ada-canvas-bg flex min-h-screen text-slate-900 dark:text-slate-100">
       {/* Mobile Sidebar Overlay */}
       {mobileMenuOpen && (
@@ -756,6 +764,8 @@ export default function App() {
                 {translate(settings.language, 'pendingLabel')}
               </span>
             </button>
+
+            <AmharicKeyboardToggle compact />
 
             <PWAInstallButton language={settings.language} />
 
@@ -962,5 +972,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </AmharicTypingProvider>
   );
 }

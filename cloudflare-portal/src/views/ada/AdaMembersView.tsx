@@ -1,6 +1,7 @@
 import React, {useMemo, useState} from 'react';
 import {Check, Download, IdCard, KeyRound, Pencil, Plus, Printer, Search, Trash2, Upload, X} from 'lucide-react';
 import {AddMemberModal} from '../../components/AddMemberModal';
+import {AmharicTextInput} from '../../components/AmharicInput';
 import {MemberComplianceFormModal} from '../../components/MemberComplianceFormModal';
 import {MemberIdCardModal} from '../../components/MemberIdCardModal';
 import {ModalShell} from '../../components/ModalShell';
@@ -337,11 +338,11 @@ export const AdaMembersView: React.FC<AdaMembersViewProps> = ({
       <div className="ada-surface flex flex-col gap-3 rounded-xl border p-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="relative flex-1 max-w-lg">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
+          <AmharicTextInput
             id="members-search-input"
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onValueChange={setSearchQuery}
             aria-label={translate(lang, 'membersSearchPlaceholder')}
             placeholder={translate(lang, 'membersSearchPlaceholder')}
             className={`w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 ${

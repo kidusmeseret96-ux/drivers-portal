@@ -63,6 +63,7 @@ import {AdaPenaltiesView} from '../views/ada/AdaPenaltiesView';
 import {AdaReportsView} from '../views/ada/AdaReportsView';
 import {AdaSettingsView} from '../views/ada/AdaSettingsView';
 import {AdaTripsView} from '../views/ada/AdaTripsView';
+import {AmharicKeyboardToggle} from './AmharicInput';
 
 interface NavConfig {
   id: AdaView;
@@ -160,8 +161,10 @@ export const OfficePortalShell: React.FC<OfficePortalShellProps> = ({
   const userInitials = useMemo(
     () =>
       (currentMember?.fullName || 'AD')
-        .split(' ')
-        .map((n) => n[0])
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((n) => Array.from(n)[0] || '')
         .slice(0, 2)
         .join('')
         .toUpperCase(),
@@ -512,6 +515,8 @@ export const OfficePortalShell: React.FC<OfficePortalShellProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <AmharicKeyboardToggle compact />
+
             <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
               <Globe className="h-3.5 w-3.5 text-[#034EA2] dark:text-sky-400" />
               <select

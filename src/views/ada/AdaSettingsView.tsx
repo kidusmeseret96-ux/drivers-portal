@@ -21,6 +21,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import {AmharicTextInput} from '../../components/AmharicInput';
 import {BatchIdPrintSection} from '../../components/BatchIdPrintSection';
 import {ModalShell} from '../../components/ModalShell';
 import {getDefaultFullAccessRoles, isSupabaseSyncConfigured} from '../../db/supabaseSync';
@@ -106,13 +107,13 @@ function CategoryManager({
             className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
           >
             <div className="min-w-0 flex-1">
-              <input
+              <AmharicTextInput
                 type="text"
                 value={item.name}
-                onChange={(e) =>
+                onValueChange={(val) =>
                   onChange(
                     items.map((it) =>
-                      it.id === item.id ? {...it, name: e.target.value} : it
+                      it.id === item.id ? {...it, name: val} : it
                     )
                   )
                 }
@@ -185,10 +186,10 @@ function CategoryManager({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <input
+        <AmharicTextInput
           type="text"
           value={newName}
-          onChange={(e) => setNewName(e.target.value)}
+          onValueChange={setNewName}
           placeholder={translate(lang, 'newCategoryPlaceholder')}
           className="flex-1 min-w-[160px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
         />
@@ -480,11 +481,11 @@ export const AdaSettingsView: React.FC<AdaSettingsViewProps> = ({
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {translate(lang, 'associationNameLabel')}
                 </label>
-                <input
+                <AmharicTextInput
                   type="text"
                   required
                   value={form.associationName}
-                  onChange={(e) => setForm({...form, associationName: e.target.value})}
+                  onValueChange={(val) => setForm({...form, associationName: val})}
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>
@@ -493,11 +494,11 @@ export const AdaSettingsView: React.FC<AdaSettingsViewProps> = ({
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {translate(lang, 'currentUserLabel')}
                 </label>
-                <input
+                <AmharicTextInput
                   type="text"
                   required
                   value={form.currentUserName}
-                  onChange={(e) => setForm({...form, currentUserName: e.target.value})}
+                  onValueChange={(val) => setForm({...form, currentUserName: val})}
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>
@@ -640,12 +641,12 @@ export const AdaSettingsView: React.FC<AdaSettingsViewProps> = ({
                   ))}
                 </div>
                 <div className="flex gap-2 pt-1">
-                  <input
+                  <AmharicTextInput
                     type="text"
                     value={newMemberRoleInput}
-                    onChange={(e) => setNewMemberRoleInput(e.target.value)}
+                    onValueChange={setNewMemberRoleInput}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                         e.preventDefault();
                         handleAddMemberRole();
                       }
@@ -774,10 +775,10 @@ export const AdaSettingsView: React.FC<AdaSettingsViewProps> = ({
                   ))}
                 </div>
                 <div className="mt-2 flex gap-2">
-                  <input
+                  <AmharicTextInput
                     type="text"
                     value={newRoleInput}
-                    onChange={(e) => setNewRoleInput(e.target.value)}
+                    onValueChange={setNewRoleInput}
                     placeholder={translate(lang, 'addReviewerRolePlaceholder')}
                     className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   />

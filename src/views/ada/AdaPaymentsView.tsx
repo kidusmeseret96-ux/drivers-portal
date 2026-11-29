@@ -1,5 +1,6 @@
 import React, {useMemo, useState} from 'react';
 import {Check, Download, Eye, Plus, Printer, Search, Upload} from 'lucide-react';
+import {AmharicTextarea, AmharicTextInput} from '../../components/AmharicInput';
 import {ModalShell} from '../../components/ModalShell';
 import {PaymentReceiptModal} from '../../components/PaymentReceiptModal';
 import {StatusText} from '../../components/StatusText';
@@ -313,10 +314,10 @@ export const AdaPaymentsView: React.FC<AdaPaymentsViewProps> = ({
       <div className="ada-surface flex flex-col gap-3 rounded-xl border p-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="relative flex-1 max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
+          <AmharicTextInput
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onValueChange={setSearchQuery}
             placeholder={translate(lang, 'paymentsSearchPlaceholder')}
             className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
           />
@@ -525,11 +526,11 @@ export const AdaPaymentsView: React.FC<AdaPaymentsViewProps> = ({
                     <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                       {translate(lang, 'customReasonRequired')}
                     </label>
-                    <input
+                    <AmharicTextInput
                       type="text"
                       required
                       value={customReason}
-                      onChange={(e) => setCustomReason(e.target.value)}
+                      onValueChange={setCustomReason}
                       className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -586,10 +587,11 @@ export const AdaPaymentsView: React.FC<AdaPaymentsViewProps> = ({
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                     {translate(lang, 'referenceOptional')}
                   </label>
-                  <input
+                  <AmharicTextInput
+                    disableAmharic
                     type="text"
                     value={reference}
-                    onChange={(e) => setReference(e.target.value)}
+                    onValueChange={setReference}
                     placeholder={translate(lang, 'referencePlaceholder')}
                     className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   />
@@ -601,11 +603,11 @@ export const AdaPaymentsView: React.FC<AdaPaymentsViewProps> = ({
                       <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                         {translate(lang, 'bankConfirmMsgRequired')}
                       </label>
-                      <textarea
+                      <AmharicTextarea
                         rows={2}
                         required
                         value={confirmationMessage}
-                        onChange={(e) => setConfirmationMessage(e.target.value)}
+                        onValueChange={setConfirmationMessage}
                         placeholder={translate(lang, 'bankConfirmPlaceholder', {method})}
                         className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
@@ -639,10 +641,10 @@ export const AdaPaymentsView: React.FC<AdaPaymentsViewProps> = ({
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                     {translate(lang, 'note')}
                   </label>
-                  <input
+                  <AmharicTextInput
                     type="text"
                     value={note}
-                    onChange={(e) => setNote(e.target.value)}
+                    onValueChange={setNote}
                     className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   />
                 </div>

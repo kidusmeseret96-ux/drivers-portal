@@ -1,5 +1,6 @@
 import React, {useMemo, useState} from 'react';
 import {CheckCircle2, Download, Plus, Route, Search, Truck} from 'lucide-react';
+import {AmharicTextInput} from '../../components/AmharicInput';
 import {ModalShell} from '../../components/ModalShell';
 import {StatusText} from '../../components/StatusText';
 import {VehiclePlateBadge} from '../../components/VehiclePlateBadge';
@@ -233,10 +234,10 @@ export const AdaTripsView: React.FC<AdaTripsViewProps> = ({
       <div className="ada-surface flex flex-col gap-3 rounded-xl border p-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="relative flex-1 max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
+          <AmharicTextInput
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onValueChange={setSearchQuery}
             placeholder={translate(lang, 'tripsSearchPlaceholder')}
             className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
           />
@@ -389,12 +390,12 @@ export const AdaTripsView: React.FC<AdaTripsViewProps> = ({
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 {translate(lang, 'routeCorridorLabel')}
               </label>
-              <input
+              <AmharicTextInput
                 type="text"
                 required
                 list="ada-corridors"
                 value={routeCorridor}
-                onChange={(e) => setRouteCorridor(e.target.value)}
+                onValueChange={setRouteCorridor}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
               <datalist id="ada-corridors">
@@ -408,11 +409,11 @@ export const AdaTripsView: React.FC<AdaTripsViewProps> = ({
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 {translate(lang, 'cargoDescLabel')}
               </label>
-              <input
+              <AmharicTextInput
                 type="text"
                 required
                 value={cargoDescription}
-                onChange={(e) => setCargoDescription(e.target.value)}
+                onValueChange={setCargoDescription}
                 placeholder="e.g. 40ft Export Coffee Container"
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
@@ -449,10 +450,11 @@ export const AdaTripsView: React.FC<AdaTripsViewProps> = ({
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 {translate(lang, 'waybillRefLabel')} ({translate(lang, 'referenceOptional')})
               </label>
-              <input
+              <AmharicTextInput
+                disableAmharic
                 type="text"
                 value={waybillRef}
-                onChange={(e) => setWaybillRef(e.target.value)}
+                onValueChange={setWaybillRef}
                 placeholder={translate(lang, 'referencePlaceholder')}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
@@ -462,10 +464,10 @@ export const AdaTripsView: React.FC<AdaTripsViewProps> = ({
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 {translate(lang, 'notesOptional')}
               </label>
-              <input
+              <AmharicTextInput
                 type="text"
                 value={notes}
-                onChange={(e) => setNotes(e.target.value)}
+                onValueChange={setNotes}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>

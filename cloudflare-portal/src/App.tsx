@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useState} from 'react';
+import {AmharicTypingProvider} from './components/AmharicInput';
 import {ChangePasswordModal} from './components/ChangePasswordModal';
 import {MemberSelfPortal} from './components/MemberSelfPortal';
 import {OfficePortalShell} from './components/OfficePortalShell';
@@ -100,12 +101,14 @@ export default function App() {
 
   if (!session) {
     return (
-      <PortalLoginScreen
-        branding={branding}
-        language={language}
-        onLanguageChange={handleLanguageChange}
-        onSuccess={handleLoginSuccess}
-      />
+      <AmharicTypingProvider>
+        <PortalLoginScreen
+          branding={branding}
+          language={language}
+          onLanguageChange={handleLanguageChange}
+          onSuccess={handleLoginSuccess}
+        />
+      </AmharicTypingProvider>
     );
   }
 
@@ -151,7 +154,7 @@ export default function App() {
   if (!workspace) return null;
 
   return (
-    <>
+    <AmharicTypingProvider>
       {workspace.isFullAccess ? (
         <OfficePortalShell
           token={session.token}
@@ -184,6 +187,6 @@ export default function App() {
           setWorkspace((prev) => (prev ? {...prev, mustChangePassword: false} : prev));
         }}
       />
-    </>
+    </AmharicTypingProvider>
   );
 }

@@ -310,8 +310,10 @@ export const MemberIdCardModal: React.FC<MemberIdCardModalProps> = ({
                               ) : (
                                 <div className="flex h-full w-full items-center justify-center bg-slate-100 text-xl font-extrabold text-[#0B2C5D]">
                                   {member.fullName
-                                    .split(' ')
-                                    .map((n) => n[0])
+                                    .trim()
+                                    .split(/\s+/)
+                                    .filter(Boolean)
+                                    .map((n) => Array.from(n)[0] || '')
                                     .slice(0, 2)
                                     .join('')
                                     .toUpperCase()}

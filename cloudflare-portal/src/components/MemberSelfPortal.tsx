@@ -309,8 +309,10 @@ export const MemberSelfPortal: React.FC<MemberSelfPortalProps> = ({
               ) : (
                 <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-[#0B2C5D] text-lg font-bold text-amber-300">
                   {member.fullName
-                    .split(' ')
-                    .map((n) => n[0])
+                    .trim()
+                    .split(/\s+/)
+                    .filter(Boolean)
+                    .map((n) => Array.from(n)[0] || '')
                     .slice(0, 2)
                     .join('')}
                 </div>

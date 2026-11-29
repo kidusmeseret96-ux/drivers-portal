@@ -1,5 +1,6 @@
 import React, {useMemo, useState} from 'react';
 import {CheckCircle2, Plus, Printer} from 'lucide-react';
+import {AmharicTextInput} from '../../components/AmharicInput';
 import {ModalShell} from '../../components/ModalShell';
 import {type OfficialInvoiceData, PaymentReceiptModal} from '../../components/PaymentReceiptModal';
 import {StatusText} from '../../components/StatusText';
@@ -346,11 +347,11 @@ export const AdaPenaltiesView: React.FC<AdaPenaltiesViewProps> = ({
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                     {translate(lang, 'describeViolationRequired')}
                   </label>
-                  <input
+                  <AmharicTextInput
                     type="text"
                     required
                     value={customReason}
-                    onChange={(e) => setCustomReason(e.target.value)}
+                    onValueChange={setCustomReason}
                     className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   />
                 </div>
@@ -389,10 +390,10 @@ export const AdaPenaltiesView: React.FC<AdaPenaltiesViewProps> = ({
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {translate(lang, 'notesOptional')}
                 </label>
-                <input
+                <AmharicTextInput
                   type="text"
                   value={note}
-                  onChange={(e) => setNote(e.target.value)}
+                  onValueChange={setNote}
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>

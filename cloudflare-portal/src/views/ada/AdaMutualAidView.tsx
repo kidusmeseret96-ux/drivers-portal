@@ -1,5 +1,6 @@
 import React, {useMemo, useState} from 'react';
 import {CheckCircle2, Download, HandHeart, Plus} from 'lucide-react';
+import {AmharicTextarea, AmharicTextInput} from '../../components/AmharicInput';
 import {ModalShell} from '../../components/ModalShell';
 import {StatusText} from '../../components/StatusText';
 import {translate, translateMethod, translateStatus} from '../../i18n/translations';
@@ -417,11 +418,11 @@ export const AdaMutualAidView: React.FC<AdaMutualAidViewProps> = ({
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 {translate(lang, 'beneficiaryLabel')}
               </label>
-              <input
+              <AmharicTextInput
                 type="text"
                 required
                 value={beneficiaryName}
-                onChange={(e) => setBeneficiaryName(e.target.value)}
+                onValueChange={setBeneficiaryName}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
@@ -460,10 +461,11 @@ export const AdaMutualAidView: React.FC<AdaMutualAidViewProps> = ({
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 {translate(lang, 'voucherRefLabel')} ({translate(lang, 'referenceOptional')})
               </label>
-              <input
+              <AmharicTextInput
+                disableAmharic
                 type="text"
                 value={voucherRef}
-                onChange={(e) => setVoucherRef(e.target.value)}
+                onValueChange={setVoucherRef}
                 placeholder={translate(lang, 'referencePlaceholder')}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
@@ -473,11 +475,11 @@ export const AdaMutualAidView: React.FC<AdaMutualAidViewProps> = ({
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 {translate(lang, 'descriptionRequired')}
               </label>
-              <textarea
+              <AmharicTextarea
                 rows={2}
                 required
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                onValueChange={setDescription}
                 placeholder="Reason / family note for mutual-aid committee record..."
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />

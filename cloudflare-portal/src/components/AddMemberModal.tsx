@@ -26,6 +26,7 @@ import {
   nextAvailableAdaMemberId,
   todayIsoDate,
 } from '../utils/formatters';
+import {AmharicKeyboardToggle, AmharicTextInput} from './AmharicInput';
 import {
   type ComplianceFormDraft,
   MemberComplianceFormModal,
@@ -418,14 +419,17 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
                 {isEditing ? `Edit Member · ${editingMember?.fullName}` : translate(language, 'addMemberTitle')}
               </h2>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={translate(language, 'close')}
-              className="rounded-md p-1.5 text-sky-200 hover:bg-white/10 hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-2">
+              <AmharicKeyboardToggle compact />
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={translate(language, 'close')}
+                className="rounded-md p-1.5 text-sky-200 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -515,12 +519,13 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                     Member ID
                   </label>
-                  <input
+                  <AmharicTextInput
+                    disableAmharic
                     type="text"
                     required
                     value={memberId}
-                    onChange={(e) => {
-                      setMemberId(e.target.value.toUpperCase());
+                    onValueChange={(val) => {
+                      setMemberId(val);
                       if (idError) setIdError(null);
                     }}
                     className="mt-1 w-full max-w-xs rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs uppercase text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
@@ -536,11 +541,11 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {translate(language, 'fullName')}
                 </label>
-                <input
+                <AmharicTextInput
                   type="text"
                   required
                   value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
+                  onValueChange={setFullName}
                   placeholder="e.g. Dawit Tadesse Gebre"
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
@@ -549,11 +554,12 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {translate(language, 'phoneNumberRequired')}
                 </label>
-                <input
+                <AmharicTextInput
+                  disableAmharic
                   type="text"
                   required
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onValueChange={setPhone}
                   placeholder="+251 91 ..."
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
@@ -636,10 +642,11 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {translate(language, 'colVehiclePlate')}
                 </label>
-                <input
+                <AmharicTextInput
+                  disableAmharic
                   type="text"
                   value={vehiclePlate}
-                  onChange={(e) => setVehiclePlate(e.target.value)}
+                  onValueChange={setVehiclePlate}
                   placeholder="AA-3-B48219"
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs uppercase text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
@@ -678,10 +685,10 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {translate(language, 'employer')}
                 </label>
-                <input
+                <AmharicTextInput
                   type="text"
                   value={employer}
-                  onChange={(e) => setEmployer(e.target.value)}
+                  onValueChange={setEmployer}
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>
@@ -689,10 +696,10 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {translate(language, 'locationPlace')}
                 </label>
-                <input
+                <AmharicTextInput
                   type="text"
                   value={location}
-                  onChange={(e) => setLocation(e.target.value)}
+                  onValueChange={setLocation}
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>
@@ -738,10 +745,10 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {translate(language, 'vehicleMakeModel')}
                 </label>
-                <input
+                <AmharicTextInput
                   type="text"
                   value={vehicleMakeModel}
-                  onChange={(e) => setVehicleMakeModel(e.target.value)}
+                  onValueChange={setVehicleMakeModel}
                   placeholder="e.g. Sinotruk HOWO 371"
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
@@ -750,10 +757,11 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {translate(language, 'trailerPlateChassis')}
                 </label>
-                <input
+                <AmharicTextInput
+                  disableAmharic
                   type="text"
                   value={trailerPlateOrChassis}
-                  onChange={(e) => setTrailerPlateOrChassis(e.target.value)}
+                  onValueChange={setTrailerPlateOrChassis}
                   placeholder="TR-3-10482"
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs uppercase text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
@@ -773,10 +781,10 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {translate(language, 'insuranceProvider')}
                 </label>
-                <input
+                <AmharicTextInput
                   type="text"
                   value={insuranceProvider}
-                  onChange={(e) => setInsuranceProvider(e.target.value)}
+                  onValueChange={setInsuranceProvider}
                   placeholder="e.g. Ethiopian Insurance Corp"
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
@@ -785,10 +793,11 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {translate(language, 'insurancePolicyNo')}
                 </label>
-                <input
+                <AmharicTextInput
+                  disableAmharic
                   type="text"
                   value={insurancePolicyNumber}
-                  onChange={(e) => setInsurancePolicyNumber(e.target.value)}
+                  onValueChange={setInsurancePolicyNumber}
                   placeholder="EIC-MT-2026-..."
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs uppercase text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
@@ -860,10 +869,10 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {translate(language, 'emergencyName')}
                 </label>
-                <input
+                <AmharicTextInput
                   type="text"
                   value={emergencyContactName}
-                  onChange={(e) => setEmergencyContactName(e.target.value)}
+                  onValueChange={setEmergencyContactName}
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>
@@ -871,10 +880,11 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {translate(language, 'emergencyPhone')}
                 </label>
-                <input
+                <AmharicTextInput
+                  disableAmharic
                   type="text"
                   value={emergencyContactPhone}
-                  onChange={(e) => setEmergencyContactPhone(e.target.value)}
+                  onValueChange={setEmergencyContactPhone}
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>
@@ -882,10 +892,11 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {translate(language, 'licenceNumber')}
                 </label>
-                <input
+                <AmharicTextInput
+                  disableAmharic
                   type="text"
                   value={licenseNumber}
-                  onChange={(e) => setLicenseNumber(e.target.value)}
+                  onValueChange={setLicenseNumber}
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>
@@ -948,10 +959,10 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
                     <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                       {translate(language, 'spouseNameLabel', {spouse: spouseLabel})}
                     </label>
-                    <input
+                    <AmharicTextInput
                       type="text"
                       value={spouseName}
-                      onChange={(e) => setSpouseName(e.target.value)}
+                      onValueChange={setSpouseName}
                       className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                     />
                   </div>
@@ -973,10 +984,11 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
                     <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                       {translate(language, 'phone')}
                     </label>
-                    <input
+                    <AmharicTextInput
+                      disableAmharic
                       type="text"
                       value={spousePhone}
-                      onChange={(e) => setSpousePhone(e.target.value)}
+                      onValueChange={setSpousePhone}
                       className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                     />
                   </div>
@@ -984,10 +996,10 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
                     <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                       {translate(language, 'occupationLabel')}
                     </label>
-                    <input
+                    <AmharicTextInput
                       type="text"
                       value={spouseOccupation}
-                      onChange={(e) => setSpouseOccupation(e.target.value)}
+                      onValueChange={setSpouseOccupation}
                       className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                     />
                   </div>
@@ -1052,10 +1064,10 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
                     <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
                       {translate(language, 'childName')}
                     </label>
-                    <input
+                    <AmharicTextInput
                       type="text"
                       value={child.name}
-                      onChange={(e) => updateChild(idx, {name: e.target.value})}
+                      onValueChange={(val) => updateChild(idx, {name: val})}
                       className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                     />
                   </div>
@@ -1110,10 +1122,10 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
                     <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
                       {translate(language, 'childOccupationGrade')}
                     </label>
-                    <input
+                    <AmharicTextInput
                       type="text"
                       value={child.occupationOrGrade}
-                      onChange={(e) => updateChild(idx, {occupationOrGrade: e.target.value})}
+                      onValueChange={(val) => updateChild(idx, {occupationOrGrade: val})}
                       className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                     />
                   </div>

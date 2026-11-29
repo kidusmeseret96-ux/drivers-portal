@@ -1,5 +1,6 @@
 import React, {useMemo, useState} from 'react';
 import {Download, Plus, Printer} from 'lucide-react';
+import {AmharicTextarea, AmharicTextInput} from '../../components/AmharicInput';
 import {ModalShell} from '../../components/ModalShell';
 import {type OfficialInvoiceData, PaymentReceiptModal} from '../../components/PaymentReceiptModal';
 import {
@@ -395,11 +396,11 @@ export const AdaLedgerView: React.FC<AdaLedgerViewProps> = ({
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                     {translate(lang, 'customCategoryRequired')}
                   </label>
-                  <input
+                  <AmharicTextInput
                     type="text"
                     required
                     value={customReason}
-                    onChange={(e) => setCustomReason(e.target.value)}
+                    onValueChange={setCustomReason}
                     className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   />
                 </div>
@@ -455,11 +456,11 @@ export const AdaLedgerView: React.FC<AdaLedgerViewProps> = ({
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {translate(lang, 'descriptionRequired')}
                 </label>
-                <textarea
+                <AmharicTextarea
                   rows={2}
                   required
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onValueChange={setDescription}
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>

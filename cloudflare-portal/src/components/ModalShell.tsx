@@ -40,7 +40,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
     if (!isOpen) return;
     acquireModalPrintLock();
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !e.isComposing) onClose();
     };
     window.addEventListener('keydown', handleKey);
     return () => {
