@@ -140,6 +140,13 @@ BEGIN
     RETURN FALSE;
   END IF;
 
+  -- Automatically grant full access to any chairperson, chairman, manager, treasurer, or office role
+  IF v_role LIKE '%chair%' OR v_role LIKE '%manag%' OR v_role LIKE '%treasur%' OR 
+     v_role LIKE '%account%' OR v_role LIKE '%secretar%' OR v_role LIKE '%committ%' OR 
+     v_role LIKE '%admin%' OR v_role LIKE '%direct%' OR v_role LIKE '%execut%' OR v_role LIKE '%vice%' THEN
+    RETURN TRUE;
+  END IF;
+
   v_roles := p_settings->'portalFullAccessRoles';
   IF v_roles IS NOT NULL AND jsonb_typeof(v_roles) = 'array' THEN
     RETURN EXISTS (
@@ -149,7 +156,7 @@ BEGIN
     );
   END IF;
 
-  -- Default rule: any office role assigned in the offline app (not 'Member') has full access
+  -- Default rule: any non-member role has full access
   RETURN TRUE;
 END;
 $$;
@@ -559,9 +566,9 @@ SET search_path = public, extensions
 AS $$
 DECLARE
   v_cfg public.ada_sync_config%ROWTYPE;
-  v_rec JSONB;
   v_reset_id TEXT;
   v_count INT := 0;
+  v_default_pwd_hash TEXT;
 BEGIN
   IF LENGTH(TRIM(COALESCE(p_sync_key, ''))) < 6 THEN
     RAISE EXCEPTION 'Office Sync Secret must be at least 6 characters';
@@ -575,6 +582,9 @@ BEGIN
     RAISE EXCEPTION 'Invalid Office Sync Secret';
   END IF;
 
+  -- Pre-compute bcrypt password hash ONCE for the entire batch
+  v_default_pwd_hash := crypt('0000', gen_salt('bf'));
+
   IF p_payload ? 'settings' AND jsonb_typeof(p_payload->'settings') = 'object' THEN
     INSERT INTO public.ada_settings (id, data, updated_at)
     VALUES ('primary', public._ada_public_settings(p_payload->'settings'), NOW())
@@ -583,92 +593,196 @@ BEGIN
   END IF;
 
   IF p_payload ? 'members' AND jsonb_typeof(p_payload->'members') = 'array' THEN
-    FOR v_rec IN SELECT * FROM jsonb_array_elements(p_payload->'members') LOOP
-      INSERT INTO public.ada_members (id, member_id, role, status, deleted_at, data, updated_at)
-      VALUES (
-        v_rec->>'id',
-        v_rec->>'memberId',
-        COALESCE(v_rec->>'role', 'Member'),
-        COALESCE(v_rec->>'status', 'Active'),
-        v_rec->>'deletedAt',
-        v_rec,
-        NOW()
-      )
-      ON CONFLICT (id) DO UPDATE SET
-        member_id = EXCLUDED.member_id,
-        role = EXCLUDED.role,
-        status = EXCLUDED.status,
-        deleted_at = EXCLUDED.deleted_at,
-        data = EXCLUDED.data,
-        updated_at = NOW();
+    INSERT INTO public.ada_members (id, member_id, role, status, deleted_at, data, updated_at)
+    SELECT
+      r.id,
+      r.member_id,
+      COALESCE(r.role, 'Member'),
+      COALESCE(r.status, 'Active'),
+      r.deleted_at,
+      r.data::jsonb,
+      NOW()
+    FROM jsonb_to_recordset(p_payload->'members') AS r(
+      id TEXT,
+      member_id TEXT,
+      role TEXT,
+      status TEXT,
+      deleted_at TEXT,
+      data JSONB
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      member_id = EXCLUDED.member_id,
+      role = EXCLUDED.role,
+      status = EXCLUDED.status,
+      deleted_at = EXCLUDED.deleted_at,
+      data = EXCLUDED.data,
+      updated_at = NOW();
 
-      INSERT INTO public.ada_member_credentials (member_pk, member_code, password_hash, must_change_password)
-      VALUES (v_rec->>'id', v_rec->>'memberId', crypt('0000', gen_salt('bf')), TRUE)
-      ON CONFLICT (member_pk) DO UPDATE SET
-        member_code = EXCLUDED.member_code;
+    INSERT INTO public.ada_member_credentials (member_pk, member_code, password_hash, must_change_password)
+    SELECT
+      r.id,
+      r.member_id,
+      v_default_pwd_hash,
+      TRUE
+    FROM jsonb_to_recordset(p_payload->'members') AS r(
+      id TEXT,
+      member_id TEXT
+    )
+    ON CONFLICT (member_pk) DO UPDATE SET
+      member_code = EXCLUDED.member_code;
 
-      v_count := v_count + 1;
-    END LOOP;
+    SELECT v_count + jsonb_array_length(p_payload->'members') INTO v_count;
   END IF;
 
   IF p_payload ? 'payments' AND jsonb_typeof(p_payload->'payments') = 'array' THEN
-    FOR v_rec IN SELECT * FROM jsonb_array_elements(p_payload->'payments') LOOP
-      INSERT INTO public.ada_payments (id, member_id, status, date, data, updated_at)
-      VALUES (v_rec->>'id', v_rec->>'memberId', COALESCE(v_rec->>'status', 'Pending'), COALESCE(v_rec->>'date', ''), v_rec, NOW())
-      ON CONFLICT (id) DO UPDATE SET
-        member_id = EXCLUDED.member_id, status = EXCLUDED.status, date = EXCLUDED.date, data = EXCLUDED.data, updated_at = NOW();
-      v_count := v_count + 1;
-    END LOOP;
+    INSERT INTO public.ada_payments (id, member_id, status, date, data, updated_at)
+    SELECT
+      r.id,
+      r.member_id,
+      COALESCE(r.status, 'Pending'),
+      COALESCE(r.date, ''),
+      r.data::jsonb,
+      NOW()
+    FROM jsonb_to_recordset(p_payload->'payments') AS r(
+      id TEXT,
+      member_id TEXT,
+      status TEXT,
+      date TEXT,
+      data JSONB
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      member_id = EXCLUDED.member_id,
+      status = EXCLUDED.status,
+      date = EXCLUDED.date,
+      data = EXCLUDED.data,
+      updated_at = NOW();
+
+    SELECT v_count + jsonb_array_length(p_payload->'payments') INTO v_count;
   END IF;
 
   IF p_payload ? 'penalties' AND jsonb_typeof(p_payload->'penalties') = 'array' THEN
-    FOR v_rec IN SELECT * FROM jsonb_array_elements(p_payload->'penalties') LOOP
-      INSERT INTO public.ada_penalties (id, member_id, status, date, data, updated_at)
-      VALUES (v_rec->>'id', v_rec->>'memberId', COALESCE(v_rec->>'status', 'Unpaid'), COALESCE(v_rec->>'date', ''), v_rec, NOW())
-      ON CONFLICT (id) DO UPDATE SET
-        member_id = EXCLUDED.member_id, status = EXCLUDED.status, date = EXCLUDED.date, data = EXCLUDED.data, updated_at = NOW();
-      v_count := v_count + 1;
-    END LOOP;
+    INSERT INTO public.ada_penalties (id, member_id, status, date, data, updated_at)
+    SELECT
+      r.id,
+      r.member_id,
+      COALESCE(r.status, 'Unpaid'),
+      COALESCE(r.date, ''),
+      r.data::jsonb,
+      NOW()
+    FROM jsonb_to_recordset(p_payload->'penalties') AS r(
+      id TEXT,
+      member_id TEXT,
+      status TEXT,
+      date TEXT,
+      data JSONB
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      member_id = EXCLUDED.member_id,
+      status = EXCLUDED.status,
+      date = EXCLUDED.date,
+      data = EXCLUDED.data,
+      updated_at = NOW();
+
+    SELECT v_count + jsonb_array_length(p_payload->'penalties') INTO v_count;
   END IF;
 
   IF p_payload ? 'expenses' AND jsonb_typeof(p_payload->'expenses') = 'array' THEN
-    FOR v_rec IN SELECT * FROM jsonb_array_elements(p_payload->'expenses') LOOP
-      INSERT INTO public.ada_expenses (id, date, data, updated_at)
-      VALUES (v_rec->>'id', COALESCE(v_rec->>'date', ''), v_rec, NOW())
-      ON CONFLICT (id) DO UPDATE SET
-        date = EXCLUDED.date, data = EXCLUDED.data, updated_at = NOW();
-      v_count := v_count + 1;
-    END LOOP;
+    INSERT INTO public.ada_expenses (id, date, data, updated_at)
+    SELECT
+      r.id,
+      COALESCE(r.date, ''),
+      r.data::jsonb,
+      NOW()
+    FROM jsonb_to_recordset(p_payload->'expenses') AS r(
+      id TEXT,
+      date TEXT,
+      data JSONB
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      date = EXCLUDED.date,
+      data = EXCLUDED.data,
+      updated_at = NOW();
+
+    SELECT v_count + jsonb_array_length(p_payload->'expenses') INTO v_count;
   END IF;
 
   IF p_payload ? 'trips' AND jsonb_typeof(p_payload->'trips') = 'array' THEN
-    FOR v_rec IN SELECT * FROM jsonb_array_elements(p_payload->'trips') LOOP
-      INSERT INTO public.ada_trips (id, member_id, status, dispatch_date, data, updated_at)
-      VALUES (v_rec->>'id', v_rec->>'memberId', COALESCE(v_rec->>'status', 'Dispatched'), COALESCE(v_rec->>'dispatchDate', ''), v_rec, NOW())
-      ON CONFLICT (id) DO UPDATE SET
-        member_id = EXCLUDED.member_id, status = EXCLUDED.status, dispatch_date = EXCLUDED.dispatch_date, data = EXCLUDED.data, updated_at = NOW();
-      v_count := v_count + 1;
-    END LOOP;
+    INSERT INTO public.ada_trips (id, member_id, status, dispatch_date, data, updated_at)
+    SELECT
+      r.id,
+      r.member_id,
+      COALESCE(r.status, 'Dispatched'),
+      COALESCE(r.dispatch_date, r.dispatchDate, ''),
+      r.data::jsonb,
+      NOW()
+    FROM jsonb_to_recordset(p_payload->'trips') AS r(
+      id TEXT,
+      member_id TEXT,
+      status TEXT,
+      dispatch_date TEXT,
+      dispatchDate TEXT,
+      data JSONB
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      member_id = EXCLUDED.member_id,
+      status = EXCLUDED.status,
+      dispatch_date = EXCLUDED.dispatch_date,
+      data = EXCLUDED.data,
+      updated_at = NOW();
+
+    SELECT v_count + jsonb_array_length(p_payload->'trips') INTO v_count;
   END IF;
 
   IF p_payload ? 'mutualAid' AND jsonb_typeof(p_payload->'mutualAid') = 'array' THEN
-    FOR v_rec IN SELECT * FROM jsonb_array_elements(p_payload->'mutualAid') LOOP
-      INSERT INTO public.ada_mutual_aid (id, member_id, status, date, data, updated_at)
-      VALUES (v_rec->>'id', v_rec->>'memberId', COALESCE(v_rec->>'status', 'Pending'), COALESCE(v_rec->>'date', ''), v_rec, NOW())
-      ON CONFLICT (id) DO UPDATE SET
-        member_id = EXCLUDED.member_id, status = EXCLUDED.status, date = EXCLUDED.date, data = EXCLUDED.data, updated_at = NOW();
-      v_count := v_count + 1;
-    END LOOP;
+    INSERT INTO public.ada_mutual_aid (id, member_id, status, date, data, updated_at)
+    SELECT
+      r.id,
+      r.member_id,
+      COALESCE(r.status, 'Pending'),
+      COALESCE(r.date, ''),
+      r.data::jsonb,
+      NOW()
+    FROM jsonb_to_recordset(p_payload->'mutualAid') AS r(
+      id TEXT,
+      member_id TEXT,
+      status TEXT,
+      date TEXT,
+      data JSONB
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      member_id = EXCLUDED.member_id,
+      status = EXCLUDED.status,
+      date = EXCLUDED.date,
+      data = EXCLUDED.data,
+      updated_at = NOW();
+
+    SELECT v_count + jsonb_array_length(p_payload->'mutualAid') INTO v_count;
   END IF;
 
   IF p_payload ? 'incidents' AND jsonb_typeof(p_payload->'incidents') = 'array' THEN
-    FOR v_rec IN SELECT * FROM jsonb_array_elements(p_payload->'incidents') LOOP
-      INSERT INTO public.ada_incidents (id, member_id, status, date, data, updated_at)
-      VALUES (v_rec->>'id', v_rec->>'memberId', COALESCE(v_rec->>'status', 'Open'), COALESCE(v_rec->>'date', ''), v_rec, NOW())
-      ON CONFLICT (id) DO UPDATE SET
-        member_id = EXCLUDED.member_id, status = EXCLUDED.status, date = EXCLUDED.date, data = EXCLUDED.data, updated_at = NOW();
-      v_count := v_count + 1;
-    END LOOP;
+    INSERT INTO public.ada_incidents (id, member_id, status, date, data, updated_at)
+    SELECT
+      r.id,
+      r.member_id,
+      COALESCE(r.status, 'Open'),
+      COALESCE(r.date, ''),
+      r.data::jsonb,
+      NOW()
+    FROM jsonb_to_recordset(p_payload->'incidents') AS r(
+      id TEXT,
+      member_id TEXT,
+      status TEXT,
+      date TEXT,
+      data JSONB
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      member_id = EXCLUDED.member_id,
+      status = EXCLUDED.status,
+      date = EXCLUDED.date,
+      data = EXCLUDED.data,
+      updated_at = NOW();
+
+    SELECT v_count + jsonb_array_length(p_payload->'incidents') INTO v_count;
   END IF;
 
   IF p_payload ? 'resetPasswordMemberIds' AND jsonb_typeof(p_payload->'resetPasswordMemberIds') = 'array' THEN

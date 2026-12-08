@@ -442,18 +442,24 @@ export default function App() {
     void triggerBackgroundSync(settings);
   };
 
-  const handlePushAllToSupabase = async (settingsOverride?: AdaSettings) => {
+  const handlePushAllToSupabase = async (
+    settingsOverride?: AdaSettings,
+    onProgress?: (msg: string) => void
+  ) => {
     const activeSettings = settingsOverride ?? settings;
-    const res = await pushFullSnapshotToSupabase({
-      settings: activeSettings,
-      members,
-      payments,
-      penalties,
-      expenses,
-      trips,
-      mutualAid,
-      incidents,
-    });
+    const res = await pushFullSnapshotToSupabase(
+      {
+        settings: activeSettings,
+        members,
+        payments,
+        penalties,
+        expenses,
+        trips,
+        mutualAid,
+        incidents,
+      },
+      onProgress
+    );
     const stampedSettings: AdaSettings = {...activeSettings, lastSyncedAt: res.syncedAt};
     await putAda('settings', stampedSettings);
     setSettings(stampedSettings);

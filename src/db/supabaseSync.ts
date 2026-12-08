@@ -162,7 +162,8 @@ export async function flushSyncQueueToSupabase(
 }
 
 export async function pushFullSnapshotToSupabase(
-  state: LoadedAdaState
+  state: LoadedAdaState,
+  onProgress?: (msg: string) => void
 ): Promise<{syncedCount: number; syncedAt: string}> {
   if (!isSupabaseSyncConfigured(state.settings)) {
     throw new Error(
@@ -180,32 +181,136 @@ export async function pushFullSnapshotToSupabase(
     .filter((q) => q.entity === 'resetPin')
     .map((q) => q.recordId);
 
-  const payload = {
+  const CHUNK_SIZE = 5;
+  let totalSynced = 0;
+
+  // Helper for batch delay
+  const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  // 1. Push settings first
+  onProgress?.('Syncing association settings...');
+  const settingsPayload = {
     settings: sanitizeSettingsForCloud(state.settings),
-    members: state.members,
-    payments: state.payments,
-    penalties: state.penalties,
-    expenses: state.expenses,
-    trips: state.trips,
-    mutualAid: state.mutualAid,
-    incidents: state.incidents,
-    resetPasswordMemberIds,
+    resetPasswordMemberIds: resetPasswordMemberIds.length > 0 ? resetPasswordMemberIds : undefined,
   };
-
-  const {data, error} = await client.rpc('office_sync_push', {
+  const {error: errSettings} = await client.rpc('office_sync_push', {
     p_sync_key: cfg.syncKey,
-    p_payload: payload,
+    p_payload: settingsPayload,
   });
+  if (errSettings) throw new Error(errSettings.message || 'Supabase settings sync failed.');
+  totalSynced++;
+  await delay(100);
 
-  if (error) {
-    throw new Error(error.message || 'Supabase sync push failed.');
+  // 2. Push members in chunks
+  for (let i = 0; i < state.members.length; i += CHUNK_SIZE) {
+    const end = Math.min(i + CHUNK_SIZE, state.members.length);
+    onProgress?.(`Syncing members (${i + 1} to ${end} of ${state.members.length})...`);
+    const chunk = state.members.slice(i, end);
+    const {data, error} = await client.rpc('office_sync_push', {
+      p_sync_key: cfg.syncKey,
+      p_payload: {members: chunk},
+    });
+    if (error) throw new Error(error.message || 'Supabase members chunk sync failed.');
+    const res = data as {syncedCount?: number} | null;
+    totalSynced += res?.syncedCount ?? chunk.length;
+    await delay(100);
   }
 
+  // 3. Push payments in chunks
+  for (let i = 0; i < state.payments.length; i += CHUNK_SIZE) {
+    const end = Math.min(i + CHUNK_SIZE, state.payments.length);
+    onProgress?.(`Syncing payments (${i + 1} to ${end} of ${state.payments.length})...`);
+    const chunk = state.payments.slice(i, end);
+    const {data, error} = await client.rpc('office_sync_push', {
+      p_sync_key: cfg.syncKey,
+      p_payload: {payments: chunk},
+    });
+    if (error) throw new Error(error.message || 'Supabase payments chunk sync failed.');
+    const res = data as {syncedCount?: number} | null;
+    totalSynced += res?.syncedCount ?? chunk.length;
+    await delay(100);
+  }
+
+  // 4. Push penalties in chunks
+  for (let i = 0; i < state.penalties.length; i += CHUNK_SIZE) {
+    const end = Math.min(i + CHUNK_SIZE, state.penalties.length);
+    onProgress?.(`Syncing penalties (${i + 1} to ${end} of ${state.penalties.length})...`);
+    const chunk = state.penalties.slice(i, end);
+    const {data, error} = await client.rpc('office_sync_push', {
+      p_sync_key: cfg.syncKey,
+      p_payload: {penalties: chunk},
+    });
+    if (error) throw new Error(error.message || 'Supabase penalties chunk sync failed.');
+    const res = data as {syncedCount?: number} | null;
+    totalSynced += res?.syncedCount ?? chunk.length;
+    await delay(100);
+  }
+
+  // 5. Push expenses in chunks
+  for (let i = 0; i < state.expenses.length; i += CHUNK_SIZE) {
+    const end = Math.min(i + CHUNK_SIZE, state.expenses.length);
+    onProgress?.(`Syncing expenses (${i + 1} to ${end} of ${state.expenses.length})...`);
+    const chunk = state.expenses.slice(i, end);
+    const {data, error} = await client.rpc('office_sync_push', {
+      p_sync_key: cfg.syncKey,
+      p_payload: {expenses: chunk},
+    });
+    if (error) throw new Error(error.message || 'Supabase expenses chunk sync failed.');
+    const res = data as {syncedCount?: number} | null;
+    totalSynced += res?.syncedCount ?? chunk.length;
+    await delay(100);
+  }
+
+  // 6. Push trips in chunks
+  for (let i = 0; i < state.trips.length; i += CHUNK_SIZE) {
+    const end = Math.min(i + CHUNK_SIZE, state.trips.length);
+    onProgress?.(`Syncing trips (${i + 1} to ${end} of ${state.trips.length})...`);
+    const chunk = state.trips.slice(i, end);
+    const {data, error} = await client.rpc('office_sync_push', {
+      p_sync_key: cfg.syncKey,
+      p_payload: {trips: chunk},
+    });
+    if (error) throw new Error(error.message || 'Supabase trips chunk sync failed.');
+    const res = data as {syncedCount?: number} | null;
+    totalSynced += res?.syncedCount ?? chunk.length;
+    await delay(100);
+  }
+
+  // 7. Push mutualAid in chunks
+  for (let i = 0; i < state.mutualAid.length; i += CHUNK_SIZE) {
+    const end = Math.min(i + CHUNK_SIZE, state.mutualAid.length);
+    onProgress?.(`Syncing mutual aid (${i + 1} to ${end} of ${state.mutualAid.length})...`);
+    const chunk = state.mutualAid.slice(i, end);
+    const {data, error} = await client.rpc('office_sync_push', {
+      p_sync_key: cfg.syncKey,
+      p_payload: {mutualAid: chunk},
+    });
+    if (error) throw new Error(error.message || 'Supabase mutualAid chunk sync failed.');
+    const res = data as {syncedCount?: number} | null;
+    totalSynced += res?.syncedCount ?? chunk.length;
+    await delay(100);
+  }
+
+  // 8. Push incidents in chunks
+  for (let i = 0; i < state.incidents.length; i += CHUNK_SIZE) {
+    const end = Math.min(i + CHUNK_SIZE, state.incidents.length);
+    onProgress?.(`Syncing incidents (${i + 1} to ${end} of ${state.incidents.length})...`);
+    const chunk = state.incidents.slice(i, end);
+    const {data, error} = await client.rpc('office_sync_push', {
+      p_sync_key: cfg.syncKey,
+      p_payload: {incidents: chunk},
+    });
+    if (error) throw new Error(error.message || 'Supabase incidents chunk sync failed.');
+    const res = data as {syncedCount?: number} | null;
+    totalSynced += res?.syncedCount ?? chunk.length;
+    await delay(100);
+  }
+
+  onProgress?.('Finalizing sync...');
   await removeSyncQueueKeys(queue.map((q) => q.key));
-  const result = data as {syncedCount?: number; syncedAt?: string} | null;
   return {
-    syncedCount: result?.syncedCount ?? state.members.length,
-    syncedAt: result?.syncedAt ?? new Date().toISOString(),
+    syncedCount: totalSynced,
+    syncedAt: new Date().toISOString(),
   };
 }
 

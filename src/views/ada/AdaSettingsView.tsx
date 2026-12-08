@@ -49,7 +49,10 @@ interface AdaSettingsViewProps {
   onBuildBackup: () => AdaFullBackup;
   onRestoreBackup: (backup: AdaFullBackup) => Promise<void>;
   onResetDemoData: () => Promise<void>;
-  onPushAllToSupabase?: (settingsOverride?: AdaSettings) => Promise<{syncedCount: number; syncedAt: string}>;
+  onPushAllToSupabase?: (
+    settingsOverride?: AdaSettings,
+    onProgress?: (msg: string) => void
+  ) => Promise<{syncedCount: number; syncedAt: string}>;
   onPullFromSupabase?: (settingsOverride?: AdaSettings) => Promise<void>;
 }
 
@@ -269,6 +272,7 @@ export const AdaSettingsView: React.FC<AdaSettingsViewProps> = ({
   const [form, setForm] = useState<AdaSettings>(settings);
   const [notice, setNotice] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [newRoleInput, setNewRoleInput] = useState('');
@@ -1142,6 +1146,12 @@ export const AdaSettingsView: React.FC<AdaSettingsViewProps> = ({
             </div>
           )}
 
+          {syncStatus && (
+            <div className="rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2 text-xs font-medium text-sky-800 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-300">
+              {syncStatus}
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-2 pt-1">
             {onPushAllToSupabase && (
               <button
@@ -1149,14 +1159,19 @@ export const AdaSettingsView: React.FC<AdaSettingsViewProps> = ({
                 disabled={isSyncing}
                 onClick={async () => {
                   setSyncError(null);
+                  setSyncStatus('Preparing sync...');
                   setIsSyncing(true);
                   try {
                     await onSaveSettings(form);
-                    const res = await onPushAllToSupabase(form);
+                    const res = await onPushAllToSupabase(form, (msg) => {
+                      setSyncStatus(msg);
+                    });
+                    setSyncStatus(null);
                     showNotice(
                       `Uploaded ${res.syncedCount} records to Supabase. New members can sign in with Member ID + PIN 0000.`
                     );
                   } catch (err) {
+                    setSyncStatus(null);
                     setSyncError(err instanceof Error ? err.message : 'Sync push failed.');
                   } finally {
                     setIsSyncing(false);
@@ -1165,7 +1180,7 @@ export const AdaSettingsView: React.FC<AdaSettingsViewProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B2C5D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#034EA2] disabled:opacity-60 dark:bg-[#034EA2]"
               >
                 <CloudUpload className="h-3.5 w-3.5 text-amber-300" />
-                {isSyncing ? 'Syncing...' : 'Upload All Offline Data to Supabase'}
+                {isSyncing ? (syncStatus || 'Syncing...') : 'Upload All Offline Data to Supabase'}
               </button>
             )}
             {onPullFromSupabase && (
