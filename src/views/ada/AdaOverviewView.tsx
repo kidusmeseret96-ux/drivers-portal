@@ -444,6 +444,14 @@ export const AdaOverviewView: React.FC<AdaOverviewViewProps> = ({
                     nextDay: settings.monthlyDueDay + 1,
                   })}
                 </p>
+                {(overdue.advanceCoveredCount > 0 || overdue.dueSoonMembers.length > 0) && (
+                  <p className="mt-1.5 font-mono text-[11px] font-medium text-amber-950/90 dark:text-amber-200/90">
+                    Advance-paid protected: <strong>{overdue.advanceCoveredCount}</strong>
+                    {overdue.dueSoonMembers.length > 0
+                      ? ` · Ending soon (non-advance): ${overdue.dueSoonMembers.length}`
+                      : ''}
+                  </p>
+                )}
               </div>
             </div>
             <button

@@ -66,6 +66,102 @@ html.dark .ada-surface {
   box-shadow: 0 2px 10px -2px rgba(0, 0, 0, 0.45);
 }
 
+/* Holiday Theme Animations & Surface Treatments */
+@keyframes ada-snowfall-a {
+  0% {
+    transform: translate3d(0, -8vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.92;
+  }
+  92% {
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(38px, 108vh, 0) rotate(360deg);
+    opacity: 0;
+  }
+}
+
+@keyframes ada-snowfall-b {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.85;
+  }
+  90% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(-42px, 108vh, 0) rotate(-320deg);
+    opacity: 0;
+  }
+}
+
+@keyframes ada-float-gentle {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes ada-dawn-pulse {
+  0%, 100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+.ada-snowflake-a {
+  animation: ada-snowfall-a linear infinite;
+  will-change: transform;
+}
+
+.ada-snowflake-b {
+  animation: ada-snowfall-b linear infinite;
+  will-change: transform;
+}
+
+.ada-float-gentle {
+  animation: ada-float-gentle 4.5s ease-in-out infinite;
+}
+
+.ada-dawn-pulse {
+  animation: ada-dawn-pulse 6s ease-in-out infinite;
+}
+
+.holiday-candy-stripe {
+  background: repeating-linear-gradient(
+    -45deg,
+    #dc2626 0px,
+    #dc2626 10px,
+    #ffffff 10px,
+    #ffffff 20px,
+    #15803d 20px,
+    #15803d 30px
+  );
+}
+
+.holiday-gold-stripe {
+  background: linear-gradient(90deg, #92400e 0%, #f59e0b 28%, #fef3c7 50%, #f59e0b 72%, #78350f 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ada-snowflake-a,
+  .ada-snowflake-b,
+  .ada-float-gentle,
+  .ada-dawn-pulse {
+    animation: none !important;
+  }
+}
+
 @media print {
   body {
     background: #ffffff !important;

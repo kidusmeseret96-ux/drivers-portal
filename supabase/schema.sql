@@ -175,7 +175,331 @@ AS $$
     - 'supabaseUrl';
 $$;
 
--- 8. Public branding for login screen (returns only association name, logo, language)
+-- 7B. Internal helpers: field-level conflict-free JSONB merging for multi-device sync
+CREATE OR REPLACE FUNCTION public._ada_is_empty_jsonb(p_val JSONB)
+RETURNS BOOLEAN
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT p_val IS NULL
+      OR jsonb_typeof(p_val) = 'null'
+      OR (jsonb_typeof(p_val) = 'string' AND BTRIM(p_val #>> '{}') = '')
+      OR (jsonb_typeof(p_val) = 'array' AND jsonb_array_length(p_val) = 0);
+$$;
+
+CREATE OR REPLACE FUNCTION public._ada_status_priority(p_status TEXT)
+RETURNS INT
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT CASE COALESCE(p_status, '')
+    WHEN 'Approved' THEN 2
+    WHEN 'Rejected' THEN 2
+    WHEN 'Paid' THEN 2
+    WHEN 'Completed' THEN 2
+    WHEN 'Cancelled' THEN 2
+    WHEN 'Settled' THEN 2
+    WHEN 'Pending' THEN 1
+    WHEN 'Unpaid' THEN 1
+    WHEN 'Dispatched' THEN 1
+    WHEN 'Open' THEN 1
+    ELSE 0
+  END;
+$$;
+
+CREATE OR REPLACE FUNCTION public._ada_merge_spouse(
+  p_existing JSONB,
+  p_incoming JSONB,
+  p_prefer_incoming BOOLEAN
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+DECLARE
+  v_primary JSONB;
+  v_secondary JSONB;
+  v_out JSONB := '{}'::jsonb;
+  v_key TEXT;
+  v_pval JSONB;
+  v_sval JSONB;
+BEGIN
+  IF p_existing IS NULL OR jsonb_typeof(p_existing) <> 'object' THEN
+    RETURN p_incoming;
+  END IF;
+  IF p_incoming IS NULL OR jsonb_typeof(p_incoming) <> 'object' THEN
+    RETURN p_existing;
+  END IF;
+
+  IF p_prefer_incoming THEN
+    v_primary := p_incoming;
+    v_secondary := p_existing;
+  ELSE
+    v_primary := p_existing;
+    v_secondary := p_incoming;
+  END IF;
+
+  FOREACH v_key IN ARRAY ARRAY[
+    'name', 'age', 'occupation', 'phone',
+    'photoDataUrl', 'faydaFrontDataUrl', 'faydaBackDataUrl'
+  ]
+  LOOP
+    v_pval := v_primary->v_key;
+    v_sval := v_secondary->v_key;
+    IF NOT public._ada_is_empty_jsonb(v_pval) THEN
+      v_out := jsonb_set(v_out, ARRAY[v_key], v_pval, TRUE);
+    ELSIF v_sval IS NOT NULL AND jsonb_typeof(v_sval) <> 'null' THEN
+      v_out := jsonb_set(v_out, ARRAY[v_key], v_sval, TRUE);
+    ELSIF v_pval IS NOT NULL AND jsonb_typeof(v_pval) <> 'null' THEN
+      v_out := jsonb_set(v_out, ARRAY[v_key], v_pval, TRUE);
+    END IF;
+  END LOOP;
+
+  RETURN v_out;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public._ada_merge_children(
+  p_existing JSONB,
+  p_incoming JSONB,
+  p_prefer_incoming BOOLEAN
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+DECLARE
+  v_map JSONB := '{}'::jsonb;
+  v_order TEXT[] := ARRAY[]::TEXT[];
+  v_extras JSONB := '[]'::jsonb;
+  v_child JSONB;
+  v_cid TEXT;
+  v_prev JSONB;
+  v_primary JSONB;
+  v_secondary JSONB;
+  v_merged JSONB;
+  v_key TEXT;
+  v_pval JSONB;
+  v_sval JSONB;
+  v_out JSONB := '[]'::jsonb;
+BEGIN
+  IF p_existing IS NULL OR jsonb_typeof(p_existing) <> 'array' OR jsonb_array_length(p_existing) = 0 THEN
+    RETURN COALESCE(p_incoming, '[]'::jsonb);
+  END IF;
+  IF p_incoming IS NULL OR jsonb_typeof(p_incoming) <> 'array' OR jsonb_array_length(p_incoming) = 0 THEN
+    RETURN p_existing;
+  END IF;
+
+  FOR v_child IN SELECT elem FROM jsonb_array_elements(p_existing) AS elem LOOP
+    v_cid := NULLIF(v_child->>'id', '');
+    IF v_cid IS NULL THEN
+      v_extras := v_extras || jsonb_build_array(v_child);
+    ELSE
+      IF NOT (v_map ? v_cid) THEN
+        v_order := array_append(v_order, v_cid);
+      END IF;
+      v_map := jsonb_set(v_map, ARRAY[v_cid], v_child, TRUE);
+    END IF;
+  END LOOP;
+
+  FOR v_child IN SELECT elem FROM jsonb_array_elements(p_incoming) AS elem LOOP
+    v_cid := NULLIF(v_child->>'id', '');
+    IF v_cid IS NULL THEN
+      v_extras := v_extras || jsonb_build_array(v_child);
+      CONTINUE;
+    END IF;
+
+    IF NOT (v_map ? v_cid) THEN
+      v_order := array_append(v_order, v_cid);
+      v_map := jsonb_set(v_map, ARRAY[v_cid], v_child, TRUE);
+    ELSE
+      v_prev := v_map->v_cid;
+      IF p_prefer_incoming THEN
+        v_primary := v_child;
+        v_secondary := v_prev;
+      ELSE
+        v_primary := v_prev;
+        v_secondary := v_child;
+      END IF;
+
+      v_merged := jsonb_build_object('id', v_cid);
+      FOREACH v_key IN ARRAY ARRAY[
+        'name', 'gender', 'dateOfBirth', 'age', 'occupationOrGrade',
+        'photoDataUrl', 'faydaFrontDataUrl', 'faydaBackDataUrl'
+      ]
+      LOOP
+        v_pval := v_primary->v_key;
+        v_sval := v_secondary->v_key;
+        IF NOT public._ada_is_empty_jsonb(v_pval) THEN
+          v_merged := jsonb_set(v_merged, ARRAY[v_key], v_pval, TRUE);
+        ELSIF v_sval IS NOT NULL AND jsonb_typeof(v_sval) <> 'null' THEN
+          v_merged := jsonb_set(v_merged, ARRAY[v_key], v_sval, TRUE);
+        ELSIF v_pval IS NOT NULL AND jsonb_typeof(v_pval) <> 'null' THEN
+          v_merged := jsonb_set(v_merged, ARRAY[v_key], v_pval, TRUE);
+        END IF;
+      END LOOP;
+      v_map := jsonb_set(v_map, ARRAY[v_cid], v_merged, TRUE);
+    END IF;
+  END LOOP;
+
+  FOREACH v_cid IN ARRAY v_order LOOP
+    v_out := v_out || jsonb_build_array(v_map->v_cid);
+  END LOOP;
+
+  IF jsonb_array_length(v_extras) > 0 THEN
+    v_out := v_out || v_extras;
+  END IF;
+
+  RETURN v_out;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public._ada_smart_merge_jsonb(
+  p_existing JSONB,
+  p_incoming JSONB
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+DECLARE
+  v_ex JSONB := p_existing;
+  v_in JSONB := p_incoming;
+  v_ex_ts JSONB;
+  v_in_ts JSONB;
+  v_merged_ts JSONB;
+  v_result JSONB;
+  v_key TEXT;
+  v_ex_has BOOLEAN;
+  v_in_has BOOLEAN;
+  v_ex_val JSONB;
+  v_in_val JSONB;
+  v_ex_t TEXT;
+  v_in_t TEXT;
+  v_chosen_t TEXT;
+  v_take_incoming BOOLEAN;
+  v_ex_upd TEXT;
+  v_in_upd TEXT;
+  v_final_upd TEXT;
+BEGIN
+  IF v_ex IS NULL OR jsonb_typeof(v_ex) <> 'object' THEN
+    RETURN v_in;
+  END IF;
+  IF v_in IS NULL OR jsonb_typeof(v_in) <> 'object' THEN
+    RETURN v_ex;
+  END IF;
+
+  v_ex_ts := CASE WHEN jsonb_typeof(v_ex->'fieldTimestamps') = 'object' THEN v_ex->'fieldTimestamps' ELSE '{}'::jsonb END;
+  v_in_ts := CASE WHEN jsonb_typeof(v_in->'fieldTimestamps') = 'object' THEN v_in->'fieldTimestamps' ELSE '{}'::jsonb END;
+  v_result := v_ex;
+  v_merged_ts := v_ex_ts;
+
+  FOR v_key IN
+    SELECT DISTINCT k FROM (
+      SELECT jsonb_object_keys(v_ex) AS k
+      UNION ALL
+      SELECT jsonb_object_keys(v_in) AS k
+      UNION ALL
+      SELECT jsonb_object_keys(v_ex_ts) AS k
+      UNION ALL
+      SELECT jsonb_object_keys(v_in_ts) AS k
+    ) keys_union
+    WHERE k NOT IN ('updatedAt', 'fieldTimestamps')
+  LOOP
+    v_ex_has := v_ex ? v_key;
+    v_in_has := v_in ? v_key;
+    v_ex_val := CASE WHEN v_ex_has THEN v_ex->v_key ELSE NULL END;
+    v_in_val := CASE WHEN v_in_has THEN v_in->v_key ELSE NULL END;
+    v_ex_t := NULLIF(v_ex_ts->>v_key, '');
+    v_in_t := NULLIF(v_in_ts->>v_key, '');
+
+    IF (v_ex_val IS NOT DISTINCT FROM v_in_val)
+       OR (public._ada_is_empty_jsonb(v_ex_val) AND public._ada_is_empty_jsonb(v_in_val)) THEN
+      IF v_in_t IS NOT NULL AND (v_ex_t IS NULL OR v_in_t > v_ex_t) THEN
+        v_merged_ts := jsonb_set(v_merged_ts, ARRAY[v_key], to_jsonb(v_in_t), TRUE);
+      END IF;
+      CONTINUE;
+    END IF;
+
+    IF v_ex_t IS NOT NULL AND v_in_t IS NOT NULL THEN
+      v_take_incoming := (v_in_t >= v_ex_t);
+    ELSIF v_in_t IS NOT NULL AND v_ex_t IS NULL THEN
+      IF v_key = 'bloodType'
+         AND v_in_val = '"O+"'::jsonb
+         AND NOT public._ada_is_empty_jsonb(v_ex_val)
+         AND v_ex_val <> '"O+"'::jsonb
+         AND v_in_t <= COALESCE(NULLIF(v_in->>'createdAt', ''), v_in_t) THEN
+        v_take_incoming := FALSE;
+      ELSE
+        v_take_incoming := TRUE;
+      END IF;
+    ELSIF v_ex_t IS NOT NULL AND v_in_t IS NULL THEN
+      IF (v_in->'fieldTimestamps' IS NULL)
+         AND public._ada_is_empty_jsonb(v_ex_val)
+         AND NOT public._ada_is_empty_jsonb(v_in_val) THEN
+        v_take_incoming := TRUE;
+      ELSE
+        v_take_incoming := FALSE;
+      END IF;
+    ELSE
+      IF public._ada_is_empty_jsonb(v_in_val) AND NOT public._ada_is_empty_jsonb(v_ex_val) THEN
+        v_take_incoming := FALSE;
+      ELSIF NOT public._ada_is_empty_jsonb(v_in_val) AND public._ada_is_empty_jsonb(v_ex_val) THEN
+        v_take_incoming := TRUE;
+      ELSIF v_key = 'bloodType' AND v_in_val = '"O+"'::jsonb AND v_ex_val <> '"O+"'::jsonb THEN
+        v_take_incoming := FALSE;
+      ELSIF v_key = 'status' AND public._ada_status_priority(v_ex->>'status') <> public._ada_status_priority(v_in->>'status') THEN
+        v_take_incoming := public._ada_status_priority(v_in->>'status') > public._ada_status_priority(v_ex->>'status');
+      ELSE
+        v_take_incoming := TRUE;
+      END IF;
+    END IF;
+
+    IF v_key = 'spouse' AND jsonb_typeof(v_ex_val) = 'object' AND jsonb_typeof(v_in_val) = 'object' THEN
+      v_result := jsonb_set(v_result, ARRAY['spouse'], public._ada_merge_spouse(v_ex_val, v_in_val, v_take_incoming), TRUE);
+    ELSIF v_key = 'children' AND jsonb_typeof(v_ex_val) = 'array' AND jsonb_typeof(v_in_val) = 'array' THEN
+      v_result := jsonb_set(v_result, ARRAY['children'], public._ada_merge_children(v_ex_val, v_in_val, v_take_incoming), TRUE);
+    ELSIF v_take_incoming THEN
+      IF v_in_has AND v_in_val IS NOT NULL AND jsonb_typeof(v_in_val) <> 'null' THEN
+        v_result := jsonb_set(v_result, ARRAY[v_key], v_in_val, TRUE);
+      ELSE
+        v_result := v_result - v_key;
+      END IF;
+    ELSE
+      IF v_ex_has AND v_ex_val IS NOT NULL AND jsonb_typeof(v_ex_val) <> 'null' THEN
+        v_result := jsonb_set(v_result, ARRAY[v_key], v_ex_val, TRUE);
+      ELSE
+        v_result := v_result - v_key;
+      END IF;
+    END IF;
+
+    v_chosen_t := CASE WHEN v_take_incoming THEN v_in_t ELSE v_ex_t END;
+    IF v_chosen_t IS NOT NULL THEN
+      v_merged_ts := jsonb_set(v_merged_ts, ARRAY[v_key], to_jsonb(v_chosen_t), TRUE);
+    END IF;
+  END LOOP;
+
+  v_ex_upd := NULLIF(v_ex->>'updatedAt', '');
+  v_in_upd := NULLIF(v_in->>'updatedAt', '');
+  v_final_upd := CASE
+    WHEN v_ex_upd IS NOT NULL AND v_in_upd IS NOT NULL THEN
+      CASE WHEN v_ex_upd > v_in_upd THEN v_ex_upd ELSE v_in_upd END
+    ELSE COALESCE(v_in_upd, v_ex_upd)
+  END;
+
+  IF v_final_upd IS NOT NULL THEN
+    v_result := jsonb_set(v_result, ARRAY['updatedAt'], to_jsonb(v_final_upd), TRUE);
+  END IF;
+
+  IF v_merged_ts <> '{}'::jsonb THEN
+    v_result := jsonb_set(v_result, ARRAY['fieldTimestamps'], v_merged_ts, TRUE);
+  END IF;
+
+  RETURN v_result;
+END;
+$$;
+
+-- 8. Public branding for login screen (returns association name, logo, language, holiday theme)
 CREATE OR REPLACE FUNCTION public.portal_public_branding()
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -190,7 +514,8 @@ BEGIN
   RETURN jsonb_build_object(
     'associationName', COALESCE(v_settings->>'associationName', 'ADAMA HEAVY TRUCK DRIVERS EDIR'),
     'logoDataUrl', v_settings->'logoDataUrl',
-    'language', COALESCE(v_settings->>'language', 'en')
+    'language', COALESCE(v_settings->>'language', 'en'),
+    'holidayTheme', COALESCE(NULLIF(v_settings->>'holidayTheme', ''), 'none')
   );
 END;
 $$;
@@ -346,6 +671,7 @@ RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, extensions
+SET statement_timeout = '120s'
 AS $$
 DECLARE
   v_session public.ada_portal_sessions%ROWTYPE;
@@ -420,6 +746,11 @@ DECLARE
   v_member public.ada_members%ROWTYPE;
   v_settings JSONB;
   v_id TEXT := p_record->>'id';
+  v_existing JSONB;
+  v_merged JSONB;
+  v_code TEXT;
+  v_max_num INT;
+  v_candidate TEXT;
 BEGIN
   SELECT * INTO v_session
   FROM public.ada_portal_sessions
@@ -436,14 +767,35 @@ BEGIN
   END IF;
 
   IF p_entity = 'members' THEN
+    SELECT data INTO v_existing FROM public.ada_members WHERE id = v_id FOR UPDATE;
+    v_merged := CASE WHEN v_existing IS NOT NULL THEN public._ada_smart_merge_jsonb(v_existing, p_record) ELSE p_record END;
+    v_code := UPPER(TRIM(COALESCE(v_merged->>'memberId', '')));
+
+    IF EXISTS (SELECT 1 FROM public.ada_members WHERE UPPER(TRIM(member_id)) = v_code AND id <> v_id) THEN
+      SELECT COALESCE(MAX((REGEXP_MATCH(UPPER(TRIM(member_id)), '^ADA-([0-9]+)$'))[1]::INT), 0)
+      INTO v_max_num
+      FROM public.ada_members
+      WHERE UPPER(TRIM(member_id)) ~ '^ADA-[0-9]+$';
+
+      LOOP
+        v_max_num := v_max_num + 1;
+        v_candidate := 'ADA-' || LPAD(v_max_num::TEXT, 4, '0');
+        EXIT WHEN NOT EXISTS (
+          SELECT 1 FROM public.ada_members WHERE UPPER(TRIM(member_id)) = v_candidate AND id <> v_id
+        );
+      END LOOP;
+      v_code := v_candidate;
+      v_merged := jsonb_set(v_merged, '{memberId}', to_jsonb(v_code), TRUE);
+    END IF;
+
     INSERT INTO public.ada_members (id, member_id, role, status, deleted_at, data, updated_at)
     VALUES (
       v_id,
-      p_record->>'memberId',
-      COALESCE(p_record->>'role', 'Member'),
-      COALESCE(p_record->>'status', 'Active'),
-      p_record->>'deletedAt',
-      p_record,
+      v_code,
+      COALESCE(v_merged->>'role', 'Member'),
+      COALESCE(v_merged->>'status', 'Active'),
+      v_merged->>'deletedAt',
+      v_merged,
       NOW()
     )
     ON CONFLICT (id) DO UPDATE SET
@@ -454,50 +806,75 @@ BEGIN
       data = EXCLUDED.data,
       updated_at = NOW();
 
+    DELETE FROM public.ada_member_credentials c
+    WHERE UPPER(TRIM(c.member_code)) = v_code
+      AND c.member_pk <> v_id
+      AND NOT EXISTS (
+        SELECT 1 FROM public.ada_members m
+        WHERE m.id = c.member_pk AND UPPER(TRIM(m.member_id)) = v_code
+      );
+
     INSERT INTO public.ada_member_credentials (member_pk, member_code, password_hash, must_change_password)
-    VALUES (v_id, p_record->>'memberId', crypt('0000', gen_salt('bf')), TRUE)
+    VALUES (v_id, v_code, crypt('0000', gen_salt('bf')), TRUE)
     ON CONFLICT (member_pk) DO UPDATE SET
       member_code = EXCLUDED.member_code;
 
   ELSIF p_entity = 'payments' THEN
+    SELECT data INTO v_existing FROM public.ada_payments WHERE id = v_id FOR UPDATE;
+    v_merged := CASE WHEN v_existing IS NOT NULL THEN public._ada_smart_merge_jsonb(v_existing, p_record) ELSE p_record END;
     INSERT INTO public.ada_payments (id, member_id, status, date, data, updated_at)
-    VALUES (v_id, p_record->>'memberId', COALESCE(p_record->>'status', 'Pending'), COALESCE(p_record->>'date', ''), p_record, NOW())
+    VALUES (v_id, COALESCE(v_merged->>'memberId', ''), COALESCE(v_merged->>'status', 'Pending'), COALESCE(v_merged->>'date', ''), v_merged, NOW())
     ON CONFLICT (id) DO UPDATE SET
       member_id = EXCLUDED.member_id, status = EXCLUDED.status, date = EXCLUDED.date, data = EXCLUDED.data, updated_at = NOW();
 
   ELSIF p_entity = 'penalties' THEN
+    SELECT data INTO v_existing FROM public.ada_penalties WHERE id = v_id FOR UPDATE;
+    v_merged := CASE WHEN v_existing IS NOT NULL THEN public._ada_smart_merge_jsonb(v_existing, p_record) ELSE p_record END;
     INSERT INTO public.ada_penalties (id, member_id, status, date, data, updated_at)
-    VALUES (v_id, p_record->>'memberId', COALESCE(p_record->>'status', 'Unpaid'), COALESCE(p_record->>'date', ''), p_record, NOW())
+    VALUES (v_id, COALESCE(v_merged->>'memberId', ''), COALESCE(v_merged->>'status', 'Unpaid'), COALESCE(v_merged->>'date', ''), v_merged, NOW())
     ON CONFLICT (id) DO UPDATE SET
       member_id = EXCLUDED.member_id, status = EXCLUDED.status, date = EXCLUDED.date, data = EXCLUDED.data, updated_at = NOW();
 
   ELSIF p_entity = 'expenses' THEN
+    SELECT data INTO v_existing FROM public.ada_expenses WHERE id = v_id FOR UPDATE;
+    v_merged := CASE WHEN v_existing IS NOT NULL THEN public._ada_smart_merge_jsonb(v_existing, p_record) ELSE p_record END;
     INSERT INTO public.ada_expenses (id, date, data, updated_at)
-    VALUES (v_id, COALESCE(p_record->>'date', ''), p_record, NOW())
+    VALUES (v_id, COALESCE(v_merged->>'date', ''), v_merged, NOW())
     ON CONFLICT (id) DO UPDATE SET
       date = EXCLUDED.date, data = EXCLUDED.data, updated_at = NOW();
 
   ELSIF p_entity = 'trips' THEN
+    SELECT data INTO v_existing FROM public.ada_trips WHERE id = v_id FOR UPDATE;
+    v_merged := CASE WHEN v_existing IS NOT NULL THEN public._ada_smart_merge_jsonb(v_existing, p_record) ELSE p_record END;
     INSERT INTO public.ada_trips (id, member_id, status, dispatch_date, data, updated_at)
-    VALUES (v_id, p_record->>'memberId', COALESCE(p_record->>'status', 'Dispatched'), COALESCE(p_record->>'dispatchDate', ''), p_record, NOW())
+    VALUES (v_id, COALESCE(v_merged->>'memberId', ''), COALESCE(v_merged->>'status', 'Dispatched'), COALESCE(v_merged->>'dispatchDate', ''), v_merged, NOW())
     ON CONFLICT (id) DO UPDATE SET
       member_id = EXCLUDED.member_id, status = EXCLUDED.status, dispatch_date = EXCLUDED.dispatch_date, data = EXCLUDED.data, updated_at = NOW();
 
   ELSIF p_entity = 'mutualAid' THEN
+    SELECT data INTO v_existing FROM public.ada_mutual_aid WHERE id = v_id FOR UPDATE;
+    v_merged := CASE WHEN v_existing IS NOT NULL THEN public._ada_smart_merge_jsonb(v_existing, p_record) ELSE p_record END;
     INSERT INTO public.ada_mutual_aid (id, member_id, status, date, data, updated_at)
-    VALUES (v_id, p_record->>'memberId', COALESCE(p_record->>'status', 'Pending'), COALESCE(p_record->>'date', ''), p_record, NOW())
+    VALUES (v_id, COALESCE(v_merged->>'memberId', ''), COALESCE(v_merged->>'status', 'Pending'), COALESCE(v_merged->>'date', ''), v_merged, NOW())
     ON CONFLICT (id) DO UPDATE SET
       member_id = EXCLUDED.member_id, status = EXCLUDED.status, date = EXCLUDED.date, data = EXCLUDED.data, updated_at = NOW();
 
   ELSIF p_entity = 'incidents' THEN
+    SELECT data INTO v_existing FROM public.ada_incidents WHERE id = v_id FOR UPDATE;
+    v_merged := CASE WHEN v_existing IS NOT NULL THEN public._ada_smart_merge_jsonb(v_existing, p_record) ELSE p_record END;
     INSERT INTO public.ada_incidents (id, member_id, status, date, data, updated_at)
-    VALUES (v_id, p_record->>'memberId', COALESCE(p_record->>'status', 'Open'), COALESCE(p_record->>'date', ''), p_record, NOW())
+    VALUES (v_id, COALESCE(v_merged->>'memberId', ''), COALESCE(v_merged->>'status', 'Open'), COALESCE(v_merged->>'date', ''), v_merged, NOW())
     ON CONFLICT (id) DO UPDATE SET
       member_id = EXCLUDED.member_id, status = EXCLUDED.status, date = EXCLUDED.date, data = EXCLUDED.data, updated_at = NOW();
 
   ELSIF p_entity = 'settings' THEN
+    SELECT data INTO v_existing FROM public.ada_settings WHERE id = 'primary' FOR UPDATE;
+    v_merged := CASE
+      WHEN v_existing IS NOT NULL THEN public._ada_smart_merge_jsonb(public._ada_public_settings(v_existing), public._ada_public_settings(p_record))
+      ELSE public._ada_public_settings(p_record)
+    END;
     INSERT INTO public.ada_settings (id, data, updated_at)
-    VALUES ('primary', public._ada_public_settings(p_record), NOW())
+    VALUES ('primary', v_merged, NOW())
     ON CONFLICT (id) DO UPDATE SET
       data = EXCLUDED.data, updated_at = NOW();
   ELSE
@@ -555,6 +932,8 @@ END;
 $$;
 
 -- 15. Offline Desktop App -> Supabase Sync Push (verifies office sync key)
+--     Performs non-destructive field-level smart merging and safe ADA-XXXX collision reassignment
+--     so concurrent uploads from multiple devices NEVER delete or overwrite each other's changes.
 CREATE OR REPLACE FUNCTION public.office_sync_push(
   p_sync_key TEXT,
   p_payload JSONB
@@ -563,12 +942,19 @@ RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, extensions
+SET statement_timeout = '120s'
 AS $$
 DECLARE
   v_cfg public.ada_sync_config%ROWTYPE;
-  v_reset_id TEXT;
   v_count INT := 0;
   v_default_pwd_hash TEXT;
+  v_elem JSONB;
+  v_id TEXT;
+  v_existing_data JSONB;
+  v_merged_data JSONB;
+  v_code TEXT;
+  v_candidate TEXT;
+  v_max_num INT := 0;
 BEGIN
   IF LENGTH(TRIM(COALESCE(p_sync_key, ''))) < 6 THEN
     RAISE EXCEPTION 'Office Sync Secret must be at least 6 characters';
@@ -582,218 +968,278 @@ BEGIN
     RAISE EXCEPTION 'Invalid Office Sync Secret';
   END IF;
 
-  -- Pre-compute bcrypt password hash ONCE for the entire batch
-  v_default_pwd_hash := crypt('0000', gen_salt('bf'));
-
   IF p_payload ? 'settings' AND jsonb_typeof(p_payload->'settings') = 'object' THEN
+    SELECT data INTO v_existing_data FROM public.ada_settings WHERE id = 'primary' FOR UPDATE;
+    v_merged_data := CASE
+      WHEN v_existing_data IS NOT NULL THEN
+        public._ada_smart_merge_jsonb(
+          public._ada_public_settings(v_existing_data),
+          public._ada_public_settings(p_payload->'settings')
+        )
+      ELSE public._ada_public_settings(p_payload->'settings')
+    END;
+
     INSERT INTO public.ada_settings (id, data, updated_at)
-    VALUES ('primary', public._ada_public_settings(p_payload->'settings'), NOW())
+    VALUES ('primary', v_merged_data, NOW())
     ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW();
     v_count := v_count + 1;
   END IF;
 
-  IF p_payload ? 'members' AND jsonb_typeof(p_payload->'members') = 'array' THEN
-    INSERT INTO public.ada_members (id, member_id, role, status, deleted_at, data, updated_at)
-    SELECT
-      r.id,
-      r.member_id,
-      COALESCE(r.role, 'Member'),
-      COALESCE(r.status, 'Active'),
-      r.deleted_at,
-      r.data::jsonb,
-      NOW()
-    FROM jsonb_to_recordset(p_payload->'members') AS r(
-      id TEXT,
-      member_id TEXT,
-      role TEXT,
-      status TEXT,
-      deleted_at TEXT,
-      data JSONB
-    )
-    ON CONFLICT (id) DO UPDATE SET
-      member_id = EXCLUDED.member_id,
-      role = EXCLUDED.role,
-      status = EXCLUDED.status,
-      deleted_at = EXCLUDED.deleted_at,
-      data = EXCLUDED.data,
-      updated_at = NOW();
+  IF p_payload ? 'members' AND jsonb_typeof(p_payload->'members') = 'array' AND jsonb_array_length(p_payload->'members') > 0 THEN
+    -- Serialize member_id collision resolution across simultaneous multi-PC pushes
+    PERFORM pg_advisory_xact_lock(hashtext('ada_members_code_lock'));
 
-    INSERT INTO public.ada_member_credentials (member_pk, member_code, password_hash, must_change_password)
-    SELECT
-      r.id,
-      r.member_id,
-      v_default_pwd_hash,
-      TRUE
-    FROM jsonb_to_recordset(p_payload->'members') AS r(
-      id TEXT,
-      member_id TEXT
-    )
-    ON CONFLICT (member_pk) DO UPDATE SET
-      member_code = EXCLUDED.member_code;
+    -- Pre-compute bcrypt hash ONCE for all members in this request
+    v_default_pwd_hash := crypt('0000', gen_salt('bf'));
 
-    SELECT v_count + jsonb_array_length(p_payload->'members') INTO v_count;
-  END IF;
+    SELECT COALESCE(MAX((REGEXP_MATCH(UPPER(TRIM(member_id)), '^ADA-([0-9]+)$'))[1]::INT), 0)
+    INTO v_max_num
+    FROM public.ada_members
+    WHERE UPPER(TRIM(member_id)) ~ '^ADA-[0-9]+$';
 
-  IF p_payload ? 'payments' AND jsonb_typeof(p_payload->'payments') = 'array' THEN
-    INSERT INTO public.ada_payments (id, member_id, status, date, data, updated_at)
-    SELECT
-      r.id,
-      r.member_id,
-      COALESCE(r.status, 'Pending'),
-      COALESCE(r.date, ''),
-      r.data::jsonb,
-      NOW()
-    FROM jsonb_to_recordset(p_payload->'payments') AS r(
-      id TEXT,
-      member_id TEXT,
-      status TEXT,
-      date TEXT,
-      data JSONB
-    )
-    ON CONFLICT (id) DO UPDATE SET
-      member_id = EXCLUDED.member_id,
-      status = EXCLUDED.status,
-      date = EXCLUDED.date,
-      data = EXCLUDED.data,
-      updated_at = NOW();
+    FOR v_elem IN SELECT elem FROM jsonb_array_elements(p_payload->'members') AS elem LOOP
+      v_id := NULLIF(TRIM(v_elem->>'id'), '');
+      IF v_id IS NULL OR NULLIF(TRIM(v_elem->>'memberId'), '') IS NULL THEN
+        CONTINUE;
+      END IF;
 
-    SELECT v_count + jsonb_array_length(p_payload->'payments') INTO v_count;
-  END IF;
+      SELECT data INTO v_existing_data FROM public.ada_members WHERE id = v_id FOR UPDATE;
+      v_merged_data := CASE
+        WHEN v_existing_data IS NOT NULL THEN public._ada_smart_merge_jsonb(v_existing_data, v_elem)
+        ELSE v_elem
+      END;
 
-  IF p_payload ? 'penalties' AND jsonb_typeof(p_payload->'penalties') = 'array' THEN
-    INSERT INTO public.ada_penalties (id, member_id, status, date, data, updated_at)
-    SELECT
-      r.id,
-      r.member_id,
-      COALESCE(r.status, 'Unpaid'),
-      COALESCE(r.date, ''),
-      r.data::jsonb,
-      NOW()
-    FROM jsonb_to_recordset(p_payload->'penalties') AS r(
-      id TEXT,
-      member_id TEXT,
-      status TEXT,
-      date TEXT,
-      data JSONB
-    )
-    ON CONFLICT (id) DO UPDATE SET
-      member_id = EXCLUDED.member_id,
-      status = EXCLUDED.status,
-      date = EXCLUDED.date,
-      data = EXCLUDED.data,
-      updated_at = NOW();
+      v_code := UPPER(TRIM(COALESCE(NULLIF(v_merged_data->>'memberId', ''), v_elem->>'memberId')));
 
-    SELECT v_count + jsonb_array_length(p_payload->'penalties') INTO v_count;
-  END IF;
+      -- Never delete another member if two offline devices both assigned e.g. ADA-0401;
+      -- instead reassign the colliding incoming new member to the next available ADA-XXXX code.
+      IF EXISTS (
+        SELECT 1 FROM public.ada_members
+        WHERE UPPER(TRIM(member_id)) = v_code
+          AND id <> v_id
+      ) THEN
+        IF v_code LIKE 'DEL-%' THEN
+          v_candidate := v_code || '-' || RIGHT(v_id, 4);
+          IF EXISTS (SELECT 1 FROM public.ada_members WHERE UPPER(TRIM(member_id)) = v_candidate AND id <> v_id) THEN
+            v_candidate := v_code || '-' || SUBSTRING(MD5(v_id) FROM 1 FOR 6);
+          END IF;
+        ELSE
+          LOOP
+            v_max_num := v_max_num + 1;
+            v_candidate := 'ADA-' || LPAD(v_max_num::TEXT, 4, '0');
+            EXIT WHEN NOT EXISTS (
+              SELECT 1 FROM public.ada_members
+              WHERE UPPER(TRIM(member_id)) = v_candidate AND id <> v_id
+            );
+          END LOOP;
+        END IF;
+        v_code := v_candidate;
+        v_merged_data := jsonb_set(v_merged_data, '{memberId}', to_jsonb(v_code), TRUE);
+      END IF;
 
-  IF p_payload ? 'expenses' AND jsonb_typeof(p_payload->'expenses') = 'array' THEN
-    INSERT INTO public.ada_expenses (id, date, data, updated_at)
-    SELECT
-      r.id,
-      COALESCE(r.date, ''),
-      r.data::jsonb,
-      NOW()
-    FROM jsonb_to_recordset(p_payload->'expenses') AS r(
-      id TEXT,
-      date TEXT,
-      data JSONB
-    )
-    ON CONFLICT (id) DO UPDATE SET
-      date = EXCLUDED.date,
-      data = EXCLUDED.data,
-      updated_at = NOW();
+      -- Keep credential member_code synchronized with its owning member before updating credentials
+      DELETE FROM public.ada_member_credentials c
+      WHERE UPPER(TRIM(c.member_code)) = v_code
+        AND c.member_pk <> v_id
+        AND NOT EXISTS (
+          SELECT 1 FROM public.ada_members m
+          WHERE m.id = c.member_pk AND UPPER(TRIM(m.member_id)) = v_code
+        );
 
-    SELECT v_count + jsonb_array_length(p_payload->'expenses') INTO v_count;
-  END IF;
+      INSERT INTO public.ada_members (id, member_id, role, status, deleted_at, data, updated_at)
+      VALUES (
+        v_id,
+        v_code,
+        COALESCE(NULLIF(v_merged_data->>'role', ''), 'Member'),
+        COALESCE(NULLIF(v_merged_data->>'status', ''), 'Active'),
+        NULLIF(v_merged_data->>'deletedAt', ''),
+        v_merged_data,
+        NOW()
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        member_id = EXCLUDED.member_id,
+        role = EXCLUDED.role,
+        status = EXCLUDED.status,
+        deleted_at = EXCLUDED.deleted_at,
+        data = EXCLUDED.data,
+        updated_at = NOW();
 
-  IF p_payload ? 'trips' AND jsonb_typeof(p_payload->'trips') = 'array' THEN
-    INSERT INTO public.ada_trips (id, member_id, status, dispatch_date, data, updated_at)
-    SELECT
-      r.id,
-      r.member_id,
-      COALESCE(r.status, 'Dispatched'),
-      COALESCE(r.dispatch_date, r.dispatchDate, ''),
-      r.data::jsonb,
-      NOW()
-    FROM jsonb_to_recordset(p_payload->'trips') AS r(
-      id TEXT,
-      member_id TEXT,
-      status TEXT,
-      dispatch_date TEXT,
-      dispatchDate TEXT,
-      data JSONB
-    )
-    ON CONFLICT (id) DO UPDATE SET
-      member_id = EXCLUDED.member_id,
-      status = EXCLUDED.status,
-      dispatch_date = EXCLUDED.dispatch_date,
-      data = EXCLUDED.data,
-      updated_at = NOW();
+      INSERT INTO public.ada_member_credentials (member_pk, member_code, password_hash, must_change_password)
+      VALUES (v_id, v_code, v_default_pwd_hash, TRUE)
+      ON CONFLICT (member_pk) DO UPDATE SET
+        member_code = EXCLUDED.member_code;
 
-    SELECT v_count + jsonb_array_length(p_payload->'trips') INTO v_count;
-  END IF;
-
-  IF p_payload ? 'mutualAid' AND jsonb_typeof(p_payload->'mutualAid') = 'array' THEN
-    INSERT INTO public.ada_mutual_aid (id, member_id, status, date, data, updated_at)
-    SELECT
-      r.id,
-      r.member_id,
-      COALESCE(r.status, 'Pending'),
-      COALESCE(r.date, ''),
-      r.data::jsonb,
-      NOW()
-    FROM jsonb_to_recordset(p_payload->'mutualAid') AS r(
-      id TEXT,
-      member_id TEXT,
-      status TEXT,
-      date TEXT,
-      data JSONB
-    )
-    ON CONFLICT (id) DO UPDATE SET
-      member_id = EXCLUDED.member_id,
-      status = EXCLUDED.status,
-      date = EXCLUDED.date,
-      data = EXCLUDED.data,
-      updated_at = NOW();
-
-    SELECT v_count + jsonb_array_length(p_payload->'mutualAid') INTO v_count;
-  END IF;
-
-  IF p_payload ? 'incidents' AND jsonb_typeof(p_payload->'incidents') = 'array' THEN
-    INSERT INTO public.ada_incidents (id, member_id, status, date, data, updated_at)
-    SELECT
-      r.id,
-      r.member_id,
-      COALESCE(r.status, 'Open'),
-      COALESCE(r.date, ''),
-      r.data::jsonb,
-      NOW()
-    FROM jsonb_to_recordset(p_payload->'incidents') AS r(
-      id TEXT,
-      member_id TEXT,
-      status TEXT,
-      date TEXT,
-      data JSONB
-    )
-    ON CONFLICT (id) DO UPDATE SET
-      member_id = EXCLUDED.member_id,
-      status = EXCLUDED.status,
-      date = EXCLUDED.date,
-      data = EXCLUDED.data,
-      updated_at = NOW();
-
-    SELECT v_count + jsonb_array_length(p_payload->'incidents') INTO v_count;
-  END IF;
-
-  IF p_payload ? 'resetPasswordMemberIds' AND jsonb_typeof(p_payload->'resetPasswordMemberIds') = 'array' THEN
-    FOR v_reset_id IN SELECT * FROM jsonb_array_elements_text(p_payload->'resetPasswordMemberIds') LOOP
-      UPDATE public.ada_member_credentials
-      SET
-        password_hash = crypt('0000', gen_salt('bf')),
-        must_change_password = TRUE,
-        updated_at = NOW()
-      WHERE member_pk = v_reset_id;
+      v_count := v_count + 1;
     END LOOP;
+  END IF;
+
+  IF p_payload ? 'payments' AND jsonb_typeof(p_payload->'payments') = 'array' AND jsonb_array_length(p_payload->'payments') > 0 THEN
+    FOR v_elem IN SELECT elem FROM jsonb_array_elements(p_payload->'payments') AS elem LOOP
+      v_id := NULLIF(TRIM(v_elem->>'id'), '');
+      IF v_id IS NULL THEN CONTINUE; END IF;
+
+      SELECT data INTO v_existing_data FROM public.ada_payments WHERE id = v_id FOR UPDATE;
+      v_merged_data := CASE WHEN v_existing_data IS NOT NULL THEN public._ada_smart_merge_jsonb(v_existing_data, v_elem) ELSE v_elem END;
+
+      INSERT INTO public.ada_payments (id, member_id, status, date, data, updated_at)
+      VALUES (
+        v_id,
+        COALESCE(v_merged_data->>'memberId', ''),
+        COALESCE(v_merged_data->>'status', 'Pending'),
+        COALESCE(v_merged_data->>'date', ''),
+        v_merged_data,
+        NOW()
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        member_id = EXCLUDED.member_id,
+        status = EXCLUDED.status,
+        date = EXCLUDED.date,
+        data = EXCLUDED.data,
+        updated_at = NOW();
+
+      v_count := v_count + 1;
+    END LOOP;
+  END IF;
+
+  IF p_payload ? 'penalties' AND jsonb_typeof(p_payload->'penalties') = 'array' AND jsonb_array_length(p_payload->'penalties') > 0 THEN
+    FOR v_elem IN SELECT elem FROM jsonb_array_elements(p_payload->'penalties') AS elem LOOP
+      v_id := NULLIF(TRIM(v_elem->>'id'), '');
+      IF v_id IS NULL THEN CONTINUE; END IF;
+
+      SELECT data INTO v_existing_data FROM public.ada_penalties WHERE id = v_id FOR UPDATE;
+      v_merged_data := CASE WHEN v_existing_data IS NOT NULL THEN public._ada_smart_merge_jsonb(v_existing_data, v_elem) ELSE v_elem END;
+
+      INSERT INTO public.ada_penalties (id, member_id, status, date, data, updated_at)
+      VALUES (
+        v_id,
+        COALESCE(v_merged_data->>'memberId', ''),
+        COALESCE(v_merged_data->>'status', 'Unpaid'),
+        COALESCE(v_merged_data->>'date', ''),
+        v_merged_data,
+        NOW()
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        member_id = EXCLUDED.member_id,
+        status = EXCLUDED.status,
+        date = EXCLUDED.date,
+        data = EXCLUDED.data,
+        updated_at = NOW();
+
+      v_count := v_count + 1;
+    END LOOP;
+  END IF;
+
+  IF p_payload ? 'expenses' AND jsonb_typeof(p_payload->'expenses') = 'array' AND jsonb_array_length(p_payload->'expenses') > 0 THEN
+    FOR v_elem IN SELECT elem FROM jsonb_array_elements(p_payload->'expenses') AS elem LOOP
+      v_id := NULLIF(TRIM(v_elem->>'id'), '');
+      IF v_id IS NULL THEN CONTINUE; END IF;
+
+      SELECT data INTO v_existing_data FROM public.ada_expenses WHERE id = v_id FOR UPDATE;
+      v_merged_data := CASE WHEN v_existing_data IS NOT NULL THEN public._ada_smart_merge_jsonb(v_existing_data, v_elem) ELSE v_elem END;
+
+      INSERT INTO public.ada_expenses (id, date, data, updated_at)
+      VALUES (v_id, COALESCE(v_merged_data->>'date', ''), v_merged_data, NOW())
+      ON CONFLICT (id) DO UPDATE SET
+        date = EXCLUDED.date,
+        data = EXCLUDED.data,
+        updated_at = NOW();
+
+      v_count := v_count + 1;
+    END LOOP;
+  END IF;
+
+  IF p_payload ? 'trips' AND jsonb_typeof(p_payload->'trips') = 'array' AND jsonb_array_length(p_payload->'trips') > 0 THEN
+    FOR v_elem IN SELECT elem FROM jsonb_array_elements(p_payload->'trips') AS elem LOOP
+      v_id := NULLIF(TRIM(v_elem->>'id'), '');
+      IF v_id IS NULL THEN CONTINUE; END IF;
+
+      SELECT data INTO v_existing_data FROM public.ada_trips WHERE id = v_id FOR UPDATE;
+      v_merged_data := CASE WHEN v_existing_data IS NOT NULL THEN public._ada_smart_merge_jsonb(v_existing_data, v_elem) ELSE v_elem END;
+
+      INSERT INTO public.ada_trips (id, member_id, status, dispatch_date, data, updated_at)
+      VALUES (
+        v_id,
+        COALESCE(v_merged_data->>'memberId', ''),
+        COALESCE(v_merged_data->>'status', 'Dispatched'),
+        COALESCE(v_merged_data->>'dispatchDate', ''),
+        v_merged_data,
+        NOW()
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        member_id = EXCLUDED.member_id,
+        status = EXCLUDED.status,
+        dispatch_date = EXCLUDED.dispatch_date,
+        data = EXCLUDED.data,
+        updated_at = NOW();
+
+      v_count := v_count + 1;
+    END LOOP;
+  END IF;
+
+  IF p_payload ? 'mutualAid' AND jsonb_typeof(p_payload->'mutualAid') = 'array' AND jsonb_array_length(p_payload->'mutualAid') > 0 THEN
+    FOR v_elem IN SELECT elem FROM jsonb_array_elements(p_payload->'mutualAid') AS elem LOOP
+      v_id := NULLIF(TRIM(v_elem->>'id'), '');
+      IF v_id IS NULL THEN CONTINUE; END IF;
+
+      SELECT data INTO v_existing_data FROM public.ada_mutual_aid WHERE id = v_id FOR UPDATE;
+      v_merged_data := CASE WHEN v_existing_data IS NOT NULL THEN public._ada_smart_merge_jsonb(v_existing_data, v_elem) ELSE v_elem END;
+
+      INSERT INTO public.ada_mutual_aid (id, member_id, status, date, data, updated_at)
+      VALUES (
+        v_id,
+        COALESCE(v_merged_data->>'memberId', ''),
+        COALESCE(v_merged_data->>'status', 'Pending'),
+        COALESCE(v_merged_data->>'date', ''),
+        v_merged_data,
+        NOW()
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        member_id = EXCLUDED.member_id,
+        status = EXCLUDED.status,
+        date = EXCLUDED.date,
+        data = EXCLUDED.data,
+        updated_at = NOW();
+
+      v_count := v_count + 1;
+    END LOOP;
+  END IF;
+
+  IF p_payload ? 'incidents' AND jsonb_typeof(p_payload->'incidents') = 'array' AND jsonb_array_length(p_payload->'incidents') > 0 THEN
+    FOR v_elem IN SELECT elem FROM jsonb_array_elements(p_payload->'incidents') AS elem LOOP
+      v_id := NULLIF(TRIM(v_elem->>'id'), '');
+      IF v_id IS NULL THEN CONTINUE; END IF;
+
+      SELECT data INTO v_existing_data FROM public.ada_incidents WHERE id = v_id FOR UPDATE;
+      v_merged_data := CASE WHEN v_existing_data IS NOT NULL THEN public._ada_smart_merge_jsonb(v_existing_data, v_elem) ELSE v_elem END;
+
+      INSERT INTO public.ada_incidents (id, member_id, status, date, data, updated_at)
+      VALUES (
+        v_id,
+        COALESCE(v_merged_data->>'memberId', ''),
+        COALESCE(v_merged_data->>'status', 'Open'),
+        COALESCE(v_merged_data->>'date', ''),
+        v_merged_data,
+        NOW()
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        member_id = EXCLUDED.member_id,
+        status = EXCLUDED.status,
+        date = EXCLUDED.date,
+        data = EXCLUDED.data,
+        updated_at = NOW();
+
+      v_count := v_count + 1;
+    END LOOP;
+  END IF;
+
+  IF p_payload ? 'resetPasswordMemberIds' AND jsonb_typeof(p_payload->'resetPasswordMemberIds') = 'array' AND jsonb_array_length(p_payload->'resetPasswordMemberIds') > 0 THEN
+    v_default_pwd_hash := COALESCE(v_default_pwd_hash, crypt('0000', gen_salt('bf')));
+    UPDATE public.ada_member_credentials
+    SET
+      password_hash = v_default_pwd_hash,
+      must_change_password = TRUE,
+      updated_at = NOW()
+    WHERE member_pk IN (SELECT jsonb_array_elements_text(p_payload->'resetPasswordMemberIds'));
   END IF;
 
   RETURN jsonb_build_object('success', TRUE, 'syncedCount', v_count, 'syncedAt', NOW());
@@ -806,6 +1252,7 @@ RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, extensions
+SET statement_timeout = '120s'
 AS $$
 DECLARE
   v_cfg public.ada_sync_config%ROWTYPE;

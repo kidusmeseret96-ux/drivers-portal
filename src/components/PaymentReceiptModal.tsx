@@ -14,6 +14,7 @@ import type {
   LanguageCode,
   PaymentMethod,
 } from '../types/ada';
+import {formatMonthKeyShort, getPaymentCoveredMonths} from '../utils/adaCalculations';
 import {downloadOfficialInvoicePng} from '../utils/documentExports';
 import {formatEthiopianDate} from '../utils/ethiopianCalendar';
 import {formatCurrency, formatDate} from '../utils/formatters';
@@ -25,6 +26,7 @@ export interface OfficialInvoiceData {
   date: string;
   amount: number;
   categoryName: string;
+  coveredMonths?: string[];
   method: PaymentMethod | string;
   status: string;
   partyRole?: 'payer' | 'vendor';
@@ -64,6 +66,7 @@ export const PaymentReceiptModal: React.FC<PaymentReceiptModalProps> = ({
           date: payment.date,
           amount: payment.amount,
           categoryName: payment.categoryName,
+          coveredMonths: getPaymentCoveredMonths(payment),
           method: payment.method,
           status: payment.status,
           partyRole: 'payer',
@@ -192,6 +195,11 @@ export const PaymentReceiptModal: React.FC<PaymentReceiptModalProps> = ({
                   {translate(printLang, 'paymentForLabel')}
                 </span>
                 <p className="mt-0.5 font-semibold text-slate-900">{doc.categoryName}</p>
+                {doc.coveredMonths && doc.coveredMonths.length > 0 && (
+                  <p className="font-mono text-[10px] font-semibold text-emerald-700">
+                    {doc.coveredMonths.map((m) => formatMonthKeyShort(m)).join(', ')}
+                  </p>
+                )}
                 <p className="text-[11px] text-slate-500">
                   {translateMethod(printLang, doc.method)}
                 </p>

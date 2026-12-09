@@ -255,7 +255,31 @@ export function downloadCsv(
 }
 
 export function downloadJson(filename: string, data: unknown): void {
-  const blob = new Blob([JSON.stringify(data, null, 2)], {
+  const parts: BlobPart[] = [];
+
+  if (data && typeof data === 'object' && !Array.isArray(data)) {
+    const entries = Object.entries(data as Record<string, unknown>);
+    parts.push('{');
+    entries.forEach(([key, val], idx) => {
+      if (idx > 0) parts.push(',');
+      parts.push(JSON.stringify(key), ':');
+      if (Array.isArray(val)) {
+        parts.push('[');
+        for (let i = 0; i < val.length; i++) {
+          if (i > 0) parts.push(',');
+          parts.push(JSON.stringify(val[i]));
+        }
+        parts.push(']');
+      } else {
+        parts.push(JSON.stringify(val));
+      }
+    });
+    parts.push('}');
+  } else {
+    parts.push(JSON.stringify(data));
+  }
+
+  const blob = new Blob(parts, {
     type: 'application/json;charset=utf-8;',
   });
   const url = URL.createObjectURL(blob);
@@ -265,7 +289,7 @@ export function downloadJson(filename: string, data: unknown): void {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 15_000);
 }
 
 export function downloadText(filename: string, content: string): void {
@@ -278,4 +302,80 @@ export function downloadText(filename: string, content: string): void {
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+export function countBackupImages(backup: {
+  settings?: {
+    logoDataUrl?: string;
+    officialStampDataUrl?: string;
+    chairmanSignatureDataUrl?: string;
+    incomingCategories?: Array<{attachmentDataUrl?: string}>;
+    outgoingCategories?: Array<{attachmentDataUrl?: string}>;
+    penaltyPresets?: Array<{attachmentDataUrl?: string}>;
+  };
+  members?: Array<{
+    photoDataUrl?: string;
+    insuranceImageDataUrl?: string;
+    signatureDataUrl?: string;
+    licenseImageDataUrl?: string;
+    faydaFrontDataUrl?: string;
+    faydaBackDataUrl?: string;
+    spouse?: {
+      photoDataUrl?: string;
+      faydaFrontDataUrl?: string;
+      faydaBackDataUrl?: string;
+    };
+    children?: Array<{
+      photoDataUrl?: string;
+      faydaFrontDataUrl?: string;
+      faydaBackDataUrl?: string;
+    }>;
+  }>;
+  payments?: Array<{
+    proofImageDataUrl?: string;
+  }>;
+}): number {
+  let count = 0;
+  const hasImg = (val?: string) => typeof val === 'string' && val.trim().length > 0;
+
+  const s = backup.settings;
+  if (s) {
+    if (hasImg(s.logoDataUrl)) count++;
+    if (hasImg(s.officialStampDataUrl)) count++;
+    if (hasImg(s.chairmanSignatureDataUrl)) count++;
+    for (const c of s.incomingCategories ?? []) {
+      if (hasImg(c.attachmentDataUrl)) count++;
+    }
+    for (const c of s.outgoingCategories ?? []) {
+      if (hasImg(c.attachmentDataUrl)) count++;
+    }
+    for (const c of s.penaltyPresets ?? []) {
+      if (hasImg(c.attachmentDataUrl)) count++;
+    }
+  }
+
+  for (const m of backup.members ?? []) {
+    if (hasImg(m.photoDataUrl)) count++;
+    if (hasImg(m.insuranceImageDataUrl)) count++;
+    if (hasImg(m.signatureDataUrl)) count++;
+    if (hasImg(m.licenseImageDataUrl)) count++;
+    if (hasImg(m.faydaFrontDataUrl)) count++;
+    if (hasImg(m.faydaBackDataUrl)) count++;
+    if (m.spouse) {
+      if (hasImg(m.spouse.photoDataUrl)) count++;
+      if (hasImg(m.spouse.faydaFrontDataUrl)) count++;
+      if (hasImg(m.spouse.faydaBackDataUrl)) count++;
+    }
+    for (const child of m.children ?? []) {
+      if (hasImg(child.photoDataUrl)) count++;
+      if (hasImg(child.faydaFrontDataUrl)) count++;
+      if (hasImg(child.faydaBackDataUrl)) count++;
+    }
+  }
+
+  for (const p of backup.payments ?? []) {
+    if (hasImg(p.proofImageDataUrl)) count++;
+  }
+
+  return count;
 }

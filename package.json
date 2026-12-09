@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist release server.js",
     "lint": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
     "build:exe": "npm run build && node desktop/build-exe.mjs"
   },
   "dependencies": {

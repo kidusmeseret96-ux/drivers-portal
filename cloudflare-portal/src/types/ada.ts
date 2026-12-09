@@ -15,6 +15,17 @@ export type AdaView =
   | 'settings';
 
 export type LanguageCode = 'en' | 'am' | 'om' | 'ti' | 'so' | 'aa';
+export type HolidayTheme =
+  | 'none'
+  | 'christmas'
+  | 'resurrection'
+  | 'enkutatash'
+  | 'irreecha'
+  | 'meskel'
+  | 'timket'
+  | 'genna'
+  | 'eid'
+  | 'adwa';
 
 export type MemberGender = 'Female' | 'Male';
 export type MemberStatus = 'Active' | 'Removed' | 'Deceased';
@@ -125,6 +136,7 @@ export interface AdaPayment {
   date: string;
   reviewerRole: string;
   status: PaymentApprovalStatus;
+  coveredMonths?: string[];
   confirmationMessage?: string;
   proofImageDataUrl?: string;
   note?: string;
@@ -263,6 +275,7 @@ export interface AdaSettings {
   outgoingCategories: CategoryConfig[];
   penaltyPresets: CategoryConfig[];
   theme: 'light' | 'dark';
+  holidayTheme?: HolidayTheme;
 }
 
 export type SyncQueueEntity =

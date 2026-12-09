@@ -26,6 +26,7 @@ import {
   nextAvailableAdaMemberId,
   todayIsoDate,
 } from '../utils/formatters';
+import {stampRecordFieldTimestamps} from '../utils/syncMerge';
 import {AmharicKeyboardToggle, AmharicTextInput} from './AmharicInput';
 import {
   type ComplianceFormDraft,
@@ -356,8 +357,13 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
         statusBeforeDelete: editingMember?.statusBeforeDelete,
         previousMemberId: editingMember?.previousMemberId,
         createdAt: editingMember ? editingMember.createdAt : new Date().toISOString(),
+        updatedAt: editingMember?.updatedAt,
+        fieldTimestamps: editingMember?.fieldTimestamps,
       };
-      await onSaveMember(savedMember, openComplianceAfter);
+      const stampedMember = editingMember
+        ? stampRecordFieldTimestamps(savedMember, editingMember)
+        : stampRecordFieldTimestamps(savedMember, undefined, savedMember.createdAt);
+      await onSaveMember(stampedMember, openComplianceAfter);
       onClose();
     } finally {
       setIsSaving(false);

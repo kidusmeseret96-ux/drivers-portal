@@ -28,7 +28,12 @@ import {
 } from '../i18n/translations';
 import type {PortalWorkspace} from '../lib/supabasePortal';
 import type {AdaPayment, LanguageCode} from '../types/ada';
-import {calculateOverdueAccounts} from '../utils/adaCalculations';
+import {
+  calculateOverdueAccounts,
+  formatMonthKeyShort,
+  getMemberCoverageSummary,
+  getPaymentCoveredMonths,
+} from '../utils/adaCalculations';
 import {formatEthiopianDate} from '../utils/ethiopianCalendar';
 import {daysUntil, formatCurrency, formatDate, todayIsoDate} from '../utils/formatters';
 import {
@@ -36,6 +41,13 @@ import {
   downloadInvertedIdCardImage,
   downloadNormalIdCardImage,
 } from '../utils/idCardExport';
+import {
+  HolidayAtmosphereOverlay,
+  HolidayViewBanner,
+  resolveHolidayTheme,
+  type HolidayBannerContext,
+} from './HolidayThemeSystem';
+import {MemberDuesCalendar} from './MemberDuesCalendar';
 import {MemberIdCardModal} from './MemberIdCardModal';
 import {PaymentReceiptModal} from './PaymentReceiptModal';
 import {StatusText} from './StatusText';
@@ -134,6 +146,14 @@ export const MemberSelfPortal: React.FC<MemberSelfPortalProps> = ({
     return res.rows[0] ?? null;
   }, [member, payments, effectiveSettings]);
 
+  const coverageSummary = useMemo(
+    () => getMemberCoverageSummary(member, payments, effectiveSettings),
+    [member, payments, effectiveSettings]
+  );
+
+  const holidayTheme = resolveHolidayTheme(effectiveSettings.holidayTheme);
+  const bannerContext: HolidayBannerContext = `portal-${activeTab}`;
+
   const spouseHeading = translateSpouseLabel(lang, member.gender);
   const ecToday =
     settings.showEthiopianCalendar !== false
@@ -177,7 +197,11 @@ export const MemberSelfPortal: React.FC<MemberSelfPortalProps> = ({
   ];
 
   return (
-    <div className="ada-canvas-bg min-h-screen text-slate-900 dark:text-slate-100">
+    <div
+      data-holiday-theme={holidayTheme}
+      className="ada-canvas-bg relative min-h-screen text-slate-900 dark:text-slate-100"
+    >
+      <HolidayAtmosphereOverlay theme={holidayTheme} />
       {/* Tri-color accent */}
       <div className="grid h-1 grid-cols-3">
         <div className="bg-[#078930]" />
@@ -296,6 +320,8 @@ export const MemberSelfPortal: React.FC<MemberSelfPortalProps> = ({
           </div>
         )}
 
+        <HolidayViewBanner theme={holidayTheme} context={bannerContext} lang={lang} />
+
         {/* Member Hero Banner */}
         <section className="ada-surface rounded-2xl border p-5">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -370,21 +396,46 @@ export const MemberSelfPortal: React.FC<MemberSelfPortalProps> = ({
                 {formatCurrency(approvedTotal, settings.currency)}
               </p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
+            <div
+              className={`rounded-xl border px-4 py-3 ${
+                overdueStanding
+                  ? 'border-red-200 bg-red-50/70 dark:border-red-900/50 dark:bg-red-950/30'
+                  : coverageSummary.advanceMonthsRemaining > 0
+                    ? 'border-indigo-200 bg-indigo-50/70 dark:border-indigo-900/50 dark:bg-indigo-950/30'
+                    : coverageSummary.isDueSoonWarning
+                      ? 'border-amber-200 bg-amber-50/70 dark:border-amber-900/50 dark:bg-amber-950/30'
+                      : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+              }`}
+            >
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {translatePortal(lang, 'currentMonthOverdue')}
+                {coverageSummary.advanceMonthsRemaining > 0
+                  ? 'Advance Coverage Standing'
+                  : translatePortal(lang, 'currentMonthOverdue')}
               </p>
               <p
-                className={`mt-1 font-mono text-base font-bold ${
+                className={`mt-1 font-mono text-sm font-bold ${
                   overdueStanding
-                    ? 'text-amber-700 dark:text-amber-400'
-                    : 'text-emerald-700 dark:text-emerald-400'
+                    ? 'text-red-700 dark:text-red-400'
+                    : coverageSummary.advanceMonthsRemaining > 0
+                      ? 'text-indigo-700 dark:text-indigo-300'
+                      : coverageSummary.isDueSoonWarning
+                        ? 'text-amber-700 dark:text-amber-400'
+                        : 'text-emerald-700 dark:text-emerald-400'
                 }`}
               >
                 {overdueStanding
                   ? `${formatCurrency(overdueStanding.totalDue, settings.currency)} (${translatePortal(lang, 'daysLateSuffix', {days: overdueStanding.daysLate})})`
-                  : translatePortal(lang, 'allClear')}
+                  : coverageSummary.advanceMonthsRemaining > 0 && coverageSummary.paidThroughMonth
+                    ? `Paid thru ${formatMonthKeyShort(coverageSummary.paidThroughMonth)} (+${coverageSummary.advanceMonthsRemaining} mo ahead)`
+                    : coverageSummary.isDueSoonWarning
+                      ? `Next due in ${coverageSummary.daysUntilNextDue}d (${formatDate(coverageSummary.nextDueDateStr)})`
+                      : translatePortal(lang, 'allClear')}
               </p>
+              {coverageSummary.advanceMonthsRemaining > 0 && (
+                <p className="mt-0.5 text-[10px] font-medium text-indigo-600/90 dark:text-indigo-300/80">
+                  Protected — personal next due: {formatDate(coverageSummary.nextDueDateStr)}
+                </p>
+              )}
             </div>
             <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -442,6 +493,16 @@ export const MemberSelfPortal: React.FC<MemberSelfPortalProps> = ({
         {/* Tab 1: My Profile & Compliance */}
         {activeTab === 'profile' && (
           <div className="space-y-6">
+            {/* Read-only Personal Monthly Dues Coverage Calendar */}
+            <MemberDuesCalendar
+              member={member}
+              payments={payments}
+              settings={effectiveSettings}
+              mode="ledger"
+              readOnly
+              onOpenReceipt={(p) => setReceiptPayment(p)}
+            />
+
             <section className="ada-surface rounded-2xl border p-5 space-y-4">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
                 <User className="h-4 w-4 text-[#034EA2] dark:text-sky-400" />
@@ -606,77 +667,110 @@ export const MemberSelfPortal: React.FC<MemberSelfPortalProps> = ({
 
         {/* Tab 2: My Payments */}
         {activeTab === 'payments' && (
-          <section className="ada-surface overflow-hidden rounded-2xl border">
-            <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-              <h2 className="text-sm font-semibold">
-                {translatePortal(lang, 'paymentHistoryTitle')}
-              </h2>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-[#EBF2FA] text-slate-600 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-300">
-                    <th className="px-4 py-3 font-medium">
-                      {translatePortal(lang, 'colReference')}
-                    </th>
-                    <th className="px-4 py-3 font-medium">
-                      {translatePortal(lang, 'colCategory')}
-                    </th>
-                    <th className="px-4 py-3 font-medium">{translatePortal(lang, 'colMethod')}</th>
-                    <th className="px-4 py-3 font-medium">{translatePortal(lang, 'colDate')}</th>
-                    <th className="px-4 py-3 font-medium">{translatePortal(lang, 'colAmount')}</th>
-                    <th className="px-4 py-3 font-medium">{translatePortal(lang, 'colStatus')}</th>
-                    <th className="px-4 py-3 text-right font-medium">
-                      {translatePortal(lang, 'colReceipt')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                  {payments.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="px-6 py-10 text-center text-slate-500">
-                        {translatePortal(lang, 'noPaymentsFound')}
-                      </td>
+          <div className="space-y-6">
+            <MemberDuesCalendar
+              member={member}
+              payments={payments}
+              settings={effectiveSettings}
+              mode="ledger"
+              readOnly
+              onOpenReceipt={(p) => setReceiptPayment(p)}
+            />
+
+            <section className="ada-surface overflow-hidden rounded-2xl border">
+              <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                <h2 className="text-sm font-semibold">
+                  {translatePortal(lang, 'paymentHistoryTitle')}
+                </h2>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-[#EBF2FA] text-slate-600 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-300">
+                      <th className="px-4 py-3 font-medium">
+                        {translatePortal(lang, 'colReference')}
+                      </th>
+                      <th className="px-4 py-3 font-medium">
+                        {translatePortal(lang, 'colCategory')}
+                      </th>
+                      <th className="px-4 py-3 font-medium">{translatePortal(lang, 'colMethod')}</th>
+                      <th className="px-4 py-3 font-medium">{translatePortal(lang, 'colDate')}</th>
+                      <th className="px-4 py-3 font-medium">{translatePortal(lang, 'colAmount')}</th>
+                      <th className="px-4 py-3 font-medium">{translatePortal(lang, 'colStatus')}</th>
+                      <th className="px-4 py-3 text-right font-medium">
+                        {translatePortal(lang, 'colReceipt')}
+                      </th>
                     </tr>
-                  ) : (
-                    payments.map((p) => (
-                      <tr key={p.id}>
-                        <td className="px-4 py-3 font-mono font-semibold">{p.reference}</td>
-                        <td className="px-4 py-3">{p.categoryName}</td>
-                        <td className="px-4 py-3">{p.method}</td>
-                        <td className="px-4 py-3 font-mono">{formatDate(p.date)}</td>
-                        <td className="px-4 py-3 font-mono font-semibold">
-                          {formatCurrency(p.amount, settings.currency)}
-                        </td>
-                        <td className="px-4 py-3">
-                          <StatusText
-                            label={translateStatus(lang, p.status)}
-                            tone={
-                              p.status === 'Approved'
-                                ? 'success'
-                                : p.status === 'Rejected'
-                                  ? 'danger'
-                                  : 'warning'
-                            }
-                          />
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setReceiptPayment(p)}
-                            className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                          >
-                            <Receipt className="h-3 w-3" />
-                            {translatePortal(lang, 'invoiceBtn')}
-                          </button>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {payments.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-6 py-10 text-center text-slate-500">
+                          {translatePortal(lang, 'noPaymentsFound')}
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
+                    ) : (
+                      payments.map((p) => {
+                        const covMonths = getPaymentCoveredMonths(p);
+                        return (
+                          <tr key={p.id}>
+                            <td className="px-4 py-3 font-mono font-semibold">{p.reference}</td>
+                            <td className="px-4 py-3">
+                              <div>{p.categoryName}</div>
+                              {covMonths.length > 0 && (
+                                <div className="mt-1 flex flex-wrap gap-1">
+                                  {covMonths.slice(0, 4).map((mk) => (
+                                    <span
+                                      key={mk}
+                                      className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300"
+                                    >
+                                      {formatMonthKeyShort(mk)}
+                                    </span>
+                                  ))}
+                                  {covMonths.length > 4 && (
+                                    <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                      +{covMonths.length - 4} mo
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-4 py-3">{p.method}</td>
+                            <td className="px-4 py-3 font-mono">{formatDate(p.date)}</td>
+                            <td className="px-4 py-3 font-mono font-semibold">
+                              {formatCurrency(p.amount, settings.currency)}
+                            </td>
+                            <td className="px-4 py-3">
+                              <StatusText
+                                label={translateStatus(lang, p.status)}
+                                tone={
+                                  p.status === 'Approved'
+                                    ? 'success'
+                                    : p.status === 'Rejected'
+                                      ? 'danger'
+                                      : 'warning'
+                                }
+                              />
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => setReceiptPayment(p)}
+                                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                              >
+                                <Receipt className="h-3 w-3" />
+                                {translatePortal(lang, 'invoiceBtn')}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
         )}
 
         {/* Tab 3: My Penalties */}

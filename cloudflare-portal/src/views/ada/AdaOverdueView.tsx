@@ -1,10 +1,14 @@
 import React, {useMemo, useState} from 'react';
-import {Check, Copy, CreditCard, Download, FileText} from 'lucide-react';
+import {Check, Clock, Copy, CreditCard, Download, FileText, ShieldCheck} from 'lucide-react';
 import {NoticeSheetModal} from '../../components/NoticeSheetModal';
 import {VehiclePlateBadge} from '../../components/VehiclePlateBadge';
 import {translate} from '../../i18n/translations';
 import type {AdaMember, AdaPayment, AdaSettings} from '../../types/ada';
-import {buildOverdueReminderText, calculateOverdueAccounts} from '../../utils/adaCalculations';
+import {
+  buildOverdueReminderText,
+  calculateOverdueAccounts,
+  formatMonthKeyShort,
+} from '../../utils/adaCalculations';
 import {downloadCsv, formatCurrency, formatDate, todayIsoDate} from '../../utils/formatters';
 
 interface AdaOverdueViewProps {
@@ -27,6 +31,7 @@ export const AdaOverdueView: React.FC<AdaOverdueViewProps> = ({
     () => calculateOverdueAccounts(members, payments, settings),
     [members, payments, settings]
   );
+  const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
 
   const handleCopyReminder = async (row: (typeof overdue.rows)[number]) => {
     const text = buildOverdueReminderText(row, settings, lang);
@@ -117,7 +122,7 @@ export const AdaOverdueView: React.FC<AdaOverdueViewProps> = ({
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="ada-surface rounded-xl border p-4">
           <span className="text-xs text-slate-500 dark:text-slate-400">
             {translate(lang, 'overdueMembersCard')}
@@ -143,7 +148,60 @@ export const AdaOverdueView: React.FC<AdaOverdueViewProps> = ({
             {formatDate(overdue.currentDueDateStr)})
           </p>
         </div>
+        <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/30">
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-indigo-700 dark:text-indigo-300">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Advance-Paid Protected
+          </span>
+          <p className="mt-1 font-mono text-xl font-bold tabular-nums text-indigo-800 dark:text-indigo-200">
+            {overdue.advanceCoveredCount}
+          </p>
+          <p className="mt-0.5 text-[10px] text-indigo-600/90 dark:text-indigo-300/80">
+            Exempt from monthly due warnings
+          </p>
+        </div>
       </div>
+
+      {/* Individual Due-Soon Warnings (strictly excludes advance-paid members) */}
+      {overdue.dueSoonMembers.length > 0 && (
+        <section className="rounded-xl border border-amber-200 bg-amber-50/80 p-4 dark:border-amber-900/50 dark:bg-amber-950/25">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-amber-700 dark:text-amber-400" />
+              <h2 className="text-xs font-bold text-amber-950 dark:text-amber-200">
+                Individual Coverage Ending Soon ({overdue.dueSoonMembers.length})
+              </h2>
+            </div>
+            <span className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
+              Only members with 0 advance months remaining appear here
+            </span>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {overdue.dueSoonMembers.map((cov) => {
+              const m = memberById.get(cov.memberId);
+              if (!m) return null;
+              return (
+                <div
+                  key={cov.memberId}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-amber-200/80 bg-white px-3 py-2 text-xs dark:border-amber-900/40 dark:bg-slate-900"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-slate-900 dark:text-slate-100">
+                      {m.fullName}
+                    </p>
+                    <p className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                      {m.memberId} · Paid thru {cov.paidThroughMonth ? formatMonthKeyShort(cov.paidThroughMonth) : '—'}
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-md bg-amber-100 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-800 tabular-nums dark:bg-amber-950/60 dark:text-amber-300">
+                    Due in {cov.daysUntilNextDue}d
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Overdue Table */}
       <div className="ada-surface overflow-hidden rounded-xl border">
@@ -200,7 +258,12 @@ export const AdaOverdueView: React.FC<AdaOverdueViewProps> = ({
                       {formatCurrency(r.monthlyDues, settings.currency)}
                     </td>
                     <td className="px-4 py-3 font-mono tabular-nums text-slate-600 dark:text-slate-400">
-                      {formatDate(r.dueDate)}
+                      <div>{formatDate(r.dueDate)}</div>
+                      {(r.missedPastCount ?? 0) > 0 && (
+                        <span className="mt-0.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+                          +{r.missedPastCount} past mo missed
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-red-700 dark:text-red-400">
                       {r.daysLate} {translate(lang, 'days')}

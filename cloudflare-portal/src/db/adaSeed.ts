@@ -81,6 +81,7 @@ export const DEFAULT_ADA_SETTINGS: AdaSettings = {
     {id: 'pen_safety', name: 'Safety violation', defaultAmount: 500, archived: false},
   ],
   theme: 'light',
+  holidayTheme: 'none',
 };
 
 export const SEED_ADA_MEMBERS: AdaMember[] = [

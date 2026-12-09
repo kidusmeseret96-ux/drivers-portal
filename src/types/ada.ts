@@ -15,6 +15,17 @@ export type AdaView =
   | 'settings';
 
 export type LanguageCode = 'en' | 'am' | 'om' | 'ti' | 'so' | 'aa';
+export type HolidayTheme =
+  | 'none'
+  | 'christmas'
+  | 'resurrection'
+  | 'enkutatash'
+  | 'irreecha'
+  | 'meskel'
+  | 'timket'
+  | 'genna'
+  | 'eid'
+  | 'adwa';
 
 export type MemberGender = 'Female' | 'Male';
 export type MemberStatus = 'Active' | 'Removed' | 'Deceased';
@@ -98,6 +109,8 @@ export interface AdaMember {
   statusBeforeDelete?: MemberStatus;
   previousMemberId?: string;
   createdAt: string;
+  updatedAt?: string;
+  fieldTimestamps?: Record<string, string>;
 }
 
 export type PaymentMethod =
@@ -125,11 +138,15 @@ export interface AdaPayment {
   date: string;
   reviewerRole: string;
   status: PaymentApprovalStatus;
+  /** Monthly dues period keys covered by this payment (YYYY-MM), supports past catch-up and advance multi-month payments */
+  coveredMonths?: string[];
   confirmationMessage?: string;
   proofImageDataUrl?: string;
   note?: string;
   recordedBy: string;
   createdAt: string;
+  updatedAt?: string;
+  fieldTimestamps?: Record<string, string>;
 }
 
 export type PenaltyStatus = 'Unpaid' | 'Paid';
@@ -146,6 +163,8 @@ export interface AdaPenalty {
   recordedBy: string;
   note?: string;
   createdAt: string;
+  updatedAt?: string;
+  fieldTimestamps?: Record<string, string>;
 }
 
 export interface AdaExpense {
@@ -159,6 +178,8 @@ export interface AdaExpense {
   description: string;
   recordedBy: string;
   createdAt: string;
+  updatedAt?: string;
+  fieldTimestamps?: Record<string, string>;
 }
 
 export type TripStatus = 'Dispatched' | 'Completed' | 'Cancelled';
@@ -177,6 +198,8 @@ export interface AdaTrip {
   notes?: string;
   recordedBy: string;
   createdAt: string;
+  updatedAt?: string;
+  fieldTimestamps?: Record<string, string>;
 }
 
 export type MutualAidType = 'Bereavement' | 'Road Accident' | 'Medical Support' | 'Family Support';
@@ -196,6 +219,8 @@ export interface AdaMutualAidPayout {
   description: string;
   recordedBy: string;
   createdAt: string;
+  updatedAt?: string;
+  fieldTimestamps?: Record<string, string>;
 }
 
 export type IncidentAdvanceKind =
@@ -220,6 +245,8 @@ export interface AdaIncidentAdvance {
   settledDate?: string;
   recordedBy: string;
   createdAt: string;
+  updatedAt?: string;
+  fieldTimestamps?: Record<string, string>;
 }
 
 export interface CategoryConfig {
@@ -259,10 +286,14 @@ export interface AdaSettings {
   supabaseSyncKey?: string;
   autoSyncOnline?: boolean;
   lastSyncedAt?: string;
+  lastImportedAt?: string;
   incomingCategories: CategoryConfig[];
   outgoingCategories: CategoryConfig[];
   penaltyPresets: CategoryConfig[];
   theme: 'light' | 'dark';
+  holidayTheme?: HolidayTheme;
+  updatedAt?: string;
+  fieldTimestamps?: Record<string, string>;
 }
 
 export type SyncQueueEntity =

@@ -8,6 +8,7 @@ import {
   type AdaPayment,
   type AdaPenalty,
   type AdaSettings,
+  type AdaSyncQueueItem,
   type AdaTrip,
 } from '../types/ada';
 import {
@@ -79,6 +80,42 @@ function sanitizeSettingsForCloud(settings: AdaSettings): AdaSettings {
   };
 }
 
+const MAX_CHUNK_ITEMS = 5;
+const MAX_CHUNK_BYTES = 1_500_000; // ~1.5 MB per HTTP call so multi-image records upload cleanly
+
+function estimateJsonSize(val: unknown): number {
+  try {
+    return JSON.stringify(val).length;
+  } catch {
+    return 1024;
+  }
+}
+
+function buildSizedBatches<T>(items: T[], getPayload: (item: T) => unknown = (x) => x): T[][] {
+  const batches: T[][] = [];
+  let current: T[] = [];
+  let currentBytes = 0;
+
+  for (const item of items) {
+    const itemBytes = estimateJsonSize(getPayload(item));
+    if (
+      current.length > 0 &&
+      (current.length >= MAX_CHUNK_ITEMS || currentBytes + itemBytes > MAX_CHUNK_BYTES)
+    ) {
+      batches.push(current);
+      current = [];
+      currentBytes = 0;
+    }
+    current.push(item);
+    currentBytes += itemBytes;
+  }
+
+  if (current.length > 0) {
+    batches.push(current);
+  }
+  return batches;
+}
+
 export async function flushSyncQueueToSupabase(
   settings: AdaSettings
 ): Promise<{syncedCount: number; syncedAt: string} | null> {
@@ -90,74 +127,89 @@ export async function flushSyncQueueToSupabase(
 
   const cfg = resolveSupabaseConfig(settings);
   const client = createSupabaseClient(cfg.url, cfg.anonKey);
+  const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const batches = buildSizedBatches<AdaSyncQueueItem>(queue, (q) => q.payload);
 
-  const payload: Record<string, unknown> = {};
-  const members: AdaMember[] = [];
-  const payments: AdaPayment[] = [];
-  const penalties: AdaPenalty[] = [];
-  const expenses: AdaExpense[] = [];
-  const trips: AdaTrip[] = [];
-  const mutualAid: AdaMutualAidPayout[] = [];
-  const incidents: AdaIncidentAdvance[] = [];
-  const resetPasswordMemberIds: string[] = [];
+  let totalSynced = 0;
+  let lastSyncedAt = new Date().toISOString();
 
-  for (const item of queue) {
-    switch (item.entity) {
-      case 'settings':
-        payload.settings = sanitizeSettingsForCloud(item.payload as AdaSettings);
-        break;
-      case 'members':
-        members.push(item.payload as AdaMember);
-        break;
-      case 'payments':
-        payments.push(item.payload as AdaPayment);
-        break;
-      case 'penalties':
-        penalties.push(item.payload as AdaPenalty);
-        break;
-      case 'expenses':
-        expenses.push(item.payload as AdaExpense);
-        break;
-      case 'trips':
-        trips.push(item.payload as AdaTrip);
-        break;
-      case 'mutualAid':
-        mutualAid.push(item.payload as AdaMutualAidPayout);
-        break;
-      case 'incidents':
-        incidents.push(item.payload as AdaIncidentAdvance);
-        break;
-      case 'resetPin':
-        resetPasswordMemberIds.push(item.recordId);
-        break;
+  for (let b = 0; b < batches.length; b++) {
+    const batch = batches[b];
+    const payload: Record<string, unknown> = {};
+    const members: AdaMember[] = [];
+    const payments: AdaPayment[] = [];
+    const penalties: AdaPenalty[] = [];
+    const expenses: AdaExpense[] = [];
+    const trips: AdaTrip[] = [];
+    const mutualAid: AdaMutualAidPayout[] = [];
+    const incidents: AdaIncidentAdvance[] = [];
+    const resetPasswordMemberIds: string[] = [];
+
+    for (const item of batch) {
+      switch (item.entity) {
+        case 'settings':
+          payload.settings = sanitizeSettingsForCloud(item.payload as AdaSettings);
+          break;
+        case 'members':
+          members.push(item.payload as AdaMember);
+          break;
+        case 'payments':
+          payments.push(item.payload as AdaPayment);
+          break;
+        case 'penalties':
+          penalties.push(item.payload as AdaPenalty);
+          break;
+        case 'expenses':
+          expenses.push(item.payload as AdaExpense);
+          break;
+        case 'trips':
+          trips.push(item.payload as AdaTrip);
+          break;
+        case 'mutualAid':
+          mutualAid.push(item.payload as AdaMutualAidPayout);
+          break;
+        case 'incidents':
+          incidents.push(item.payload as AdaIncidentAdvance);
+          break;
+        case 'resetPin':
+          resetPasswordMemberIds.push(item.recordId);
+          break;
+      }
+    }
+
+    if (members.length > 0) payload.members = members;
+    if (payments.length > 0) payload.payments = payments;
+    if (penalties.length > 0) payload.penalties = penalties;
+    if (expenses.length > 0) payload.expenses = expenses;
+    if (trips.length > 0) payload.trips = trips;
+    if (mutualAid.length > 0) payload.mutualAid = mutualAid;
+    if (incidents.length > 0) payload.incidents = incidents;
+    if (resetPasswordMemberIds.length > 0) {
+      payload.resetPasswordMemberIds = resetPasswordMemberIds;
+    }
+
+    const {data, error} = await client.rpc('office_sync_push', {
+      p_sync_key: cfg.syncKey,
+      p_payload: payload,
+    });
+
+    if (error) {
+      throw new Error(error.message || 'Failed to upload offline queue to Supabase.');
+    }
+
+    await removeSyncQueueKeys(batch.map((q) => q.key));
+    const result = data as {syncedCount?: number; syncedAt?: string} | null;
+    totalSynced += result?.syncedCount ?? batch.length;
+    if (result?.syncedAt) lastSyncedAt = result.syncedAt;
+
+    if (b + 1 < batches.length) {
+      await delay(100);
     }
   }
 
-  if (members.length > 0) payload.members = members;
-  if (payments.length > 0) payload.payments = payments;
-  if (penalties.length > 0) payload.penalties = penalties;
-  if (expenses.length > 0) payload.expenses = expenses;
-  if (trips.length > 0) payload.trips = trips;
-  if (mutualAid.length > 0) payload.mutualAid = mutualAid;
-  if (incidents.length > 0) payload.incidents = incidents;
-  if (resetPasswordMemberIds.length > 0) {
-    payload.resetPasswordMemberIds = resetPasswordMemberIds;
-  }
-
-  const {data, error} = await client.rpc('office_sync_push', {
-    p_sync_key: cfg.syncKey,
-    p_payload: payload,
-  });
-
-  if (error) {
-    throw new Error(error.message || 'Failed to upload offline queue to Supabase.');
-  }
-
-  await removeSyncQueueKeys(queue.map((q) => q.key));
-  const result = data as {syncedCount?: number; syncedAt?: string} | null;
   return {
-    syncedCount: result?.syncedCount ?? queue.length,
-    syncedAt: result?.syncedAt ?? new Date().toISOString(),
+    syncedCount: totalSynced,
+    syncedAt: lastSyncedAt,
   };
 }
 
@@ -181,11 +233,31 @@ export async function pushFullSnapshotToSupabase(
     .filter((q) => q.entity === 'resetPin')
     .map((q) => q.recordId);
 
-  const CHUNK_SIZE = 5;
   let totalSynced = 0;
-
-  // Helper for batch delay
   const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  const pushEntityBatches = async <T>(
+    entityKey: string,
+    label: string,
+    records: T[]
+  ) => {
+    const batches = buildSizedBatches(records);
+    let processed = 0;
+    for (const chunk of batches) {
+      const start = processed + 1;
+      const end = processed + chunk.length;
+      onProgress?.(`Syncing ${label} (${start} to ${end} of ${records.length})...`);
+      const {data, error} = await client.rpc('office_sync_push', {
+        p_sync_key: cfg.syncKey,
+        p_payload: {[entityKey]: chunk},
+      });
+      if (error) throw new Error(error.message || `Supabase ${label} chunk sync failed.`);
+      const res = data as {syncedCount?: number} | null;
+      totalSynced += res?.syncedCount ?? chunk.length;
+      processed = end;
+      await delay(100);
+    }
+  };
 
   // 1. Push settings first
   onProgress?.('Syncing association settings...');
@@ -201,110 +273,13 @@ export async function pushFullSnapshotToSupabase(
   totalSynced++;
   await delay(100);
 
-  // 2. Push members in chunks
-  for (let i = 0; i < state.members.length; i += CHUNK_SIZE) {
-    const end = Math.min(i + CHUNK_SIZE, state.members.length);
-    onProgress?.(`Syncing members (${i + 1} to ${end} of ${state.members.length})...`);
-    const chunk = state.members.slice(i, end);
-    const {data, error} = await client.rpc('office_sync_push', {
-      p_sync_key: cfg.syncKey,
-      p_payload: {members: chunk},
-    });
-    if (error) throw new Error(error.message || 'Supabase members chunk sync failed.');
-    const res = data as {syncedCount?: number} | null;
-    totalSynced += res?.syncedCount ?? chunk.length;
-    await delay(100);
-  }
-
-  // 3. Push payments in chunks
-  for (let i = 0; i < state.payments.length; i += CHUNK_SIZE) {
-    const end = Math.min(i + CHUNK_SIZE, state.payments.length);
-    onProgress?.(`Syncing payments (${i + 1} to ${end} of ${state.payments.length})...`);
-    const chunk = state.payments.slice(i, end);
-    const {data, error} = await client.rpc('office_sync_push', {
-      p_sync_key: cfg.syncKey,
-      p_payload: {payments: chunk},
-    });
-    if (error) throw new Error(error.message || 'Supabase payments chunk sync failed.');
-    const res = data as {syncedCount?: number} | null;
-    totalSynced += res?.syncedCount ?? chunk.length;
-    await delay(100);
-  }
-
-  // 4. Push penalties in chunks
-  for (let i = 0; i < state.penalties.length; i += CHUNK_SIZE) {
-    const end = Math.min(i + CHUNK_SIZE, state.penalties.length);
-    onProgress?.(`Syncing penalties (${i + 1} to ${end} of ${state.penalties.length})...`);
-    const chunk = state.penalties.slice(i, end);
-    const {data, error} = await client.rpc('office_sync_push', {
-      p_sync_key: cfg.syncKey,
-      p_payload: {penalties: chunk},
-    });
-    if (error) throw new Error(error.message || 'Supabase penalties chunk sync failed.');
-    const res = data as {syncedCount?: number} | null;
-    totalSynced += res?.syncedCount ?? chunk.length;
-    await delay(100);
-  }
-
-  // 5. Push expenses in chunks
-  for (let i = 0; i < state.expenses.length; i += CHUNK_SIZE) {
-    const end = Math.min(i + CHUNK_SIZE, state.expenses.length);
-    onProgress?.(`Syncing expenses (${i + 1} to ${end} of ${state.expenses.length})...`);
-    const chunk = state.expenses.slice(i, end);
-    const {data, error} = await client.rpc('office_sync_push', {
-      p_sync_key: cfg.syncKey,
-      p_payload: {expenses: chunk},
-    });
-    if (error) throw new Error(error.message || 'Supabase expenses chunk sync failed.');
-    const res = data as {syncedCount?: number} | null;
-    totalSynced += res?.syncedCount ?? chunk.length;
-    await delay(100);
-  }
-
-  // 6. Push trips in chunks
-  for (let i = 0; i < state.trips.length; i += CHUNK_SIZE) {
-    const end = Math.min(i + CHUNK_SIZE, state.trips.length);
-    onProgress?.(`Syncing trips (${i + 1} to ${end} of ${state.trips.length})...`);
-    const chunk = state.trips.slice(i, end);
-    const {data, error} = await client.rpc('office_sync_push', {
-      p_sync_key: cfg.syncKey,
-      p_payload: {trips: chunk},
-    });
-    if (error) throw new Error(error.message || 'Supabase trips chunk sync failed.');
-    const res = data as {syncedCount?: number} | null;
-    totalSynced += res?.syncedCount ?? chunk.length;
-    await delay(100);
-  }
-
-  // 7. Push mutualAid in chunks
-  for (let i = 0; i < state.mutualAid.length; i += CHUNK_SIZE) {
-    const end = Math.min(i + CHUNK_SIZE, state.mutualAid.length);
-    onProgress?.(`Syncing mutual aid (${i + 1} to ${end} of ${state.mutualAid.length})...`);
-    const chunk = state.mutualAid.slice(i, end);
-    const {data, error} = await client.rpc('office_sync_push', {
-      p_sync_key: cfg.syncKey,
-      p_payload: {mutualAid: chunk},
-    });
-    if (error) throw new Error(error.message || 'Supabase mutualAid chunk sync failed.');
-    const res = data as {syncedCount?: number} | null;
-    totalSynced += res?.syncedCount ?? chunk.length;
-    await delay(100);
-  }
-
-  // 8. Push incidents in chunks
-  for (let i = 0; i < state.incidents.length; i += CHUNK_SIZE) {
-    const end = Math.min(i + CHUNK_SIZE, state.incidents.length);
-    onProgress?.(`Syncing incidents (${i + 1} to ${end} of ${state.incidents.length})...`);
-    const chunk = state.incidents.slice(i, end);
-    const {data, error} = await client.rpc('office_sync_push', {
-      p_sync_key: cfg.syncKey,
-      p_payload: {incidents: chunk},
-    });
-    if (error) throw new Error(error.message || 'Supabase incidents chunk sync failed.');
-    const res = data as {syncedCount?: number} | null;
-    totalSynced += res?.syncedCount ?? chunk.length;
-    await delay(100);
-  }
+  await pushEntityBatches('members', 'members', state.members);
+  await pushEntityBatches('payments', 'payments', state.payments);
+  await pushEntityBatches('penalties', 'penalties', state.penalties);
+  await pushEntityBatches('expenses', 'expenses', state.expenses);
+  await pushEntityBatches('trips', 'trips', state.trips);
+  await pushEntityBatches('mutualAid', 'mutual aid', state.mutualAid);
+  await pushEntityBatches('incidents', 'incidents', state.incidents);
 
   onProgress?.('Finalizing sync...');
   await removeSyncQueueKeys(queue.map((q) => q.key));

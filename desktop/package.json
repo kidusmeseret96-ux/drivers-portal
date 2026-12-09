@@ -8,7 +8,7 @@
   "scripts": {
     "start": "electron .",
     "build:exe": "node build-exe.mjs",
-    "pack:win": "electron-builder --win portable"
+    "pack:win": "electron-builder --win"
   },
   "devDependencies": {
     "electron": "^45.4.1",
@@ -17,6 +17,8 @@
   "build": {
     "appId": "com.adama.drivers.routeledger",
     "productName": "Adama Heavy Truck Drivers Edir",
+    "npmRebuild": false,
+    "asar": true,
     "directories": {
       "buildResources": "build",
       "output": "release"
@@ -24,13 +26,33 @@
     "files": [
       "main.cjs",
       "dist/**/*",
-      "build/icon.png"
+      "build/icon.png",
+      "build/icon.ico"
     ],
     "win": {
       "target": [
-        "portable"
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
       "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Adama Heavy Truck Drivers Edir",
+      "artifactName": "RouteLedger-ADAMA-Drivers-Setup.exe"
     },
     "portable": {
       "artifactName": "RouteLedger-ADAMA-Drivers-Portable.exe"

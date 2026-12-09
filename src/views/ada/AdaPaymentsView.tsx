@@ -1,6 +1,7 @@
 import React, {useMemo, useState} from 'react';
-import {Check, Download, Eye, Plus, Printer, Search, Upload} from 'lucide-react';
+import {Calendar, Check, ChevronDown, ChevronUp, Download, Eye, Plus, Printer, Search, Upload} from 'lucide-react';
 import {AmharicTextarea, AmharicTextInput} from '../../components/AmharicInput';
+import {MemberDuesCalendar} from '../../components/MemberDuesCalendar';
 import {ModalShell} from '../../components/ModalShell';
 import {PaymentReceiptModal} from '../../components/PaymentReceiptModal';
 import {StatusText} from '../../components/StatusText';
@@ -16,9 +17,11 @@ import type {
   PaymentApprovalStatus,
   PaymentMethod,
 } from '../../types/ada';
+import {formatMonthKeyShort, getPaymentCoveredMonths} from '../../utils/adaCalculations';
 import {
   compressImageToDataUrl,
   createId,
+  currentMonthIso,
   downloadCsv,
   formatCurrency,
   formatDate,
@@ -36,6 +39,7 @@ interface AdaPaymentsViewProps {
     memberId: string;
     amount: number;
     categoryId?: string;
+    coveredMonths?: string[];
     note?: string;
   } | null;
   onConsumeCreateFlag?: () => void;
@@ -92,10 +96,13 @@ export const AdaPaymentsView: React.FC<AdaPaymentsViewProps> = ({
   }, [initialFilter]);
 
   // New payment form state
+  const [calendarMemberId, setCalendarMemberId] = useState(activeMembers[0]?.id ?? '');
+  const [showCalendarPanel, setShowCalendarPanel] = useState(true);
   const [memberId, setMemberId] = useState(activeMembers[0]?.id ?? '');
   const [categoryId, setCategoryId] = useState(activeCategories[0]?.id ?? 'other');
   const [customReason, setCustomReason] = useState('');
   const [amount, setAmount] = useState(activeCategories[0]?.defaultAmount ?? 500);
+  const [coveredMonths, setCoveredMonths] = useState<string[]>([currentMonthIso()]);
   const [method, setMethod] = useState<PaymentMethod>('Cash');
   const [date, setDate] = useState(todayIsoDate());
   const [reviewerRole, setReviewerRole] = useState(settings.reviewerRoles[0] ?? 'Treasurer');
@@ -105,12 +112,48 @@ export const AdaPaymentsView: React.FC<AdaPaymentsViewProps> = ({
   const [proofImageDataUrl, setProofImageDataUrl] = useState<string | undefined>(undefined);
   const [printInvoiceAfter, setPrintInvoiceAfter] = useState(false);
 
+  const selectedCalendarMember = useMemo(
+    () =>
+      activeMembers.find((m) => m.id === calendarMemberId) ??
+      members.find((m) => m.id === calendarMemberId) ??
+      activeMembers[0],
+    [activeMembers, members, calendarMemberId]
+  );
+
+  const selectedModalMember = useMemo(
+    () =>
+      activeMembers.find((m) => m.id === memberId) ??
+      members.find((m) => m.id === memberId) ??
+      activeMembers[0],
+    [activeMembers, members, memberId]
+  );
+
+  const isMonthlyCategorySelected = useMemo(() => {
+    const chosen = activeCategories.find((c) => c.id === categoryId);
+    return (
+      categoryId === 'cat_in_monthly' ||
+      chosen?.name.trim().toLowerCase() === 'monthly dues'
+    );
+  }, [activeCategories, categoryId]);
+
+  React.useEffect(() => {
+    if (!calendarMemberId && activeMembers[0]) {
+      setCalendarMemberId(activeMembers[0].id);
+    }
+  }, [activeMembers, calendarMemberId]);
+
   React.useEffect(() => {
     if (openCreateOnMount) {
       if (prefill) {
         setMemberId(prefill.memberId);
+        setCalendarMemberId(prefill.memberId);
         setAmount(prefill.amount);
         if (prefill.categoryId) setCategoryId(prefill.categoryId);
+        setCoveredMonths(
+          prefill.coveredMonths && prefill.coveredMonths.length > 0
+            ? prefill.coveredMonths
+            : [currentMonthIso()]
+        );
         if (prefill.note) setNote(prefill.note);
       } else if (!memberId && activeMembers[0]) {
         setMemberId(activeMembers[0].id);
@@ -124,8 +167,38 @@ export const AdaPaymentsView: React.FC<AdaPaymentsViewProps> = ({
     setCategoryId(nextCatId);
     if (nextCatId !== 'other') {
       const cat = activeCategories.find((c) => c.id === nextCatId);
-      if (cat) setAmount(cat.defaultAmount);
+      if (cat) {
+        const isMonthly =
+          nextCatId === 'cat_in_monthly' || cat.name.trim().toLowerCase() === 'monthly dues';
+        if (isMonthly) {
+          const activeMonths = coveredMonths.length > 0 ? coveredMonths : [currentMonthIso()];
+          if (coveredMonths.length === 0) setCoveredMonths(activeMonths);
+          setAmount((settings.monthlyDueAmount || cat.defaultAmount) * activeMonths.length);
+        } else {
+          setAmount(cat.defaultAmount);
+        }
+      }
     }
+  };
+
+  const handleModalMonthsChange = (nextMonths: string[]) => {
+    setCoveredMonths(nextMonths);
+    if (isMonthlyCategorySelected && nextMonths.length > 0) {
+      setAmount((settings.monthlyDueAmount || 500) * nextMonths.length);
+    }
+  };
+
+  const handleQuickPayFromCalendar = (targetMemberId: string, months: string[]) => {
+    setMemberId(targetMemberId);
+    setCategoryId('cat_in_monthly');
+    setCoveredMonths(months);
+    setAmount((settings.monthlyDueAmount || 500) * Math.max(1, months.length));
+    setNote(
+      months.length > 1
+        ? `Dues for ${months.length} months (${formatMonthKeyShort(months[0])} - ${formatMonthKeyShort(months[months.length - 1])})`
+        : `Dues for ${formatMonthKeyShort(months[0])}`
+    );
+    setShowModal(true);
   };
 
   const handleProofUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -149,6 +222,13 @@ export const AdaPaymentsView: React.FC<AdaPaymentsViewProps> = ({
     const autoRef =
       reference.trim() || nextPaymentReference(payments.map((p) => p.reference));
 
+    const attachedMonths =
+      isMonthlyCategorySelected
+        ? coveredMonths.length > 0
+          ? coveredMonths
+          : [date.slice(0, 7)]
+        : undefined;
+
     const newPayment: AdaPayment = {
       id: createId('pay'),
       reference: autoRef,
@@ -161,6 +241,7 @@ export const AdaPaymentsView: React.FC<AdaPaymentsViewProps> = ({
       date,
       reviewerRole,
       status: settings.requirePaymentApproval ? 'Pending' : 'Approved',
+      coveredMonths: attachedMonths,
       confirmationMessage: method !== 'Cash' ? confirmationMessage.trim() : undefined,
       proofImageDataUrl: method !== 'Cash' ? proofImageDataUrl : undefined,
       note: note.trim() || undefined,
@@ -174,6 +255,7 @@ export const AdaPaymentsView: React.FC<AdaPaymentsViewProps> = ({
     setReference('');
     setNote('');
     setCustomReason('');
+    setCoveredMonths([currentMonthIso()]);
     setConfirmationMessage('');
     setProofImageDataUrl(undefined);
     setPrintInvoiceAfter(false);
@@ -310,6 +392,67 @@ export const AdaPaymentsView: React.FC<AdaPaymentsViewProps> = ({
         </div>
       </div>
 
+      {/* Member Dues Calendar & Advance Coverage Tracker */}
+      {selectedCalendarMember && (
+        <section className="space-y-3">
+          <div className="ada-surface flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Calendar className="h-4 w-4 shrink-0 text-[#034EA2] dark:text-sky-400" />
+              <div className="min-w-0">
+                <h2 className="text-xs font-bold uppercase tracking-wide text-slate-800 dark:text-slate-100">
+                  Member Dues Calendar (Past · Current · Multi-Month Advance)
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Select a member to view paid months, catch up past missed months, or prepay multiple future months.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <select
+                aria-label="Inspect member dues calendar"
+                value={selectedCalendarMember.id}
+                onChange={(e) => setCalendarMemberId(e.target.value)}
+                className="max-w-xs rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              >
+                {activeMembers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.memberId} · {m.fullName}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => setShowCalendarPanel((prev) => !prev)}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              >
+                {showCalendarPanel ? (
+                  <>
+                    <ChevronUp className="h-3.5 w-3.5" />
+                    Hide
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                    Show
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {showCalendarPanel && (
+            <MemberDuesCalendar
+              member={selectedCalendarMember}
+              payments={payments}
+              settings={settings}
+              mode="ledger"
+              onQuickPayMonths={handleQuickPayFromCalendar}
+              onOpenReceipt={(pay) => setReceiptPayment(pay)}
+            />
+          )}
+        </section>
+      )}
+
       {/* Filters */}
       <div className="ada-surface flex flex-col gap-3 rounded-xl border p-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="relative flex-1 max-w-md">
@@ -384,7 +527,24 @@ export const AdaPaymentsView: React.FC<AdaPaymentsViewProps> = ({
                         </div>
                       </td>
                       <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
-                        {p.categoryName}
+                        <div>{p.categoryName}</div>
+                        {(() => {
+                          const cov = getPaymentCoveredMonths(p);
+                          if (cov.length === 0) return null;
+                          if (cov.length === 1) {
+                            return (
+                              <span className="mt-0.5 inline-block rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+                                {formatMonthKeyShort(cov[0])}
+                              </span>
+                            );
+                          }
+                          return (
+                            <span className="mt-0.5 inline-block rounded bg-teal-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-teal-800 dark:bg-teal-950/50 dark:text-teal-300">
+                              {cov.length} mo: {formatMonthKeyShort(cov[0])} →{' '}
+                              {formatMonthKeyShort(cov[cov.length - 1])}
+                            </span>
+                          );
+                        })()}
                       </td>
                       <td className="px-4 py-3 text-slate-700 dark:text-slate-300 whitespace-nowrap">
                         {translateMethod(lang, p.method)}
@@ -466,7 +626,7 @@ export const AdaPaymentsView: React.FC<AdaPaymentsViewProps> = ({
         title={translate(lang, 'recordPaymentTitle')}
         onClose={() => setShowModal(false)}
         closeLabel={translate(lang, 'close')}
-        maxWidthClass="max-w-xl"
+        maxWidthClass="max-w-2xl"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -532,6 +692,27 @@ export const AdaPaymentsView: React.FC<AdaPaymentsViewProps> = ({
                       value={customReason}
                       onValueChange={setCustomReason}
                       className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
+                )}
+
+                {isMonthlyCategorySelected && selectedModalMember && (
+                  <div className="sm:col-span-2 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        Attach Covered Month(s) — Past or Advance Multi-Month
+                      </span>
+                      <span className="font-mono text-[11px] font-semibold text-[#034EA2] dark:text-sky-400">
+                        {coveredMonths.length} month(s) selected
+                      </span>
+                    </div>
+                    <MemberDuesCalendar
+                      member={selectedModalMember}
+                      payments={payments}
+                      settings={settings}
+                      mode="picker"
+                      selectedMonths={coveredMonths}
+                      onChangeSelectedMonths={handleModalMonthsChange}
                     />
                   </div>
                 )}

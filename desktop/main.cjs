@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, protocol, shell } = require('electron');
+const { app, BrowserWindow, dialog, Menu, protocol, session, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -123,6 +123,27 @@ if (!app.requestSingleInstanceLock()) {
       } catch (err) {
         console.error('Desktop protocol error:', err);
         return new Response('Internal Server Error', { status: 500 });
+      }
+    });
+
+    session.defaultSession.on('will-download', (_event, item) => {
+      const filename = item.getFilename() || 'ada-export';
+      const defaultPath = path.join(app.getPath('downloads'), filename);
+      const ext = path.extname(filename).replace(/^\./, '').toLowerCase();
+      const filters = ext
+        ? [{ name: `${ext.toUpperCase()} File`, extensions: [ext] }]
+        : undefined;
+
+      const savePath = dialog.showSaveDialogSync(mainWindow, {
+        title: 'Save File',
+        defaultPath,
+        filters,
+      });
+
+      if (savePath) {
+        item.setSavePath(savePath);
+      } else {
+        item.cancel();
       }
     });
 

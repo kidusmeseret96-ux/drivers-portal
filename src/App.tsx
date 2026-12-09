@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {
   AlertTriangle,
   BarChart3,
@@ -12,6 +12,7 @@ import {
   Menu,
   Moon,
   Receipt,
+  RefreshCw,
   Route,
   Settings,
   ShieldCheck,
@@ -23,6 +24,12 @@ import {
   X,
 } from 'lucide-react';
 import {AmharicKeyboardToggle, AmharicTypingProvider} from './components/AmharicInput';
+import {
+  HolidayAtmosphereOverlay,
+  HolidaySidebarCard,
+  HolidayViewBanner,
+  resolveHolidayTheme,
+} from './components/HolidayThemeSystem';
 import {LoginScreen} from './components/LoginScreen';
 import {PWAInstallButton} from './components/PWAInstallButton';
 import {
@@ -30,10 +37,14 @@ import {
   bulkPutAda,
   enqueueBulkSyncItems,
   enqueueSyncItem,
+  exportFullAdaBackupFromDb,
+  getSyncQueueCount,
   importAdaBackup,
   initAndLoadAdaDb,
   putAda,
   resetAdaToDemo,
+  type ImportAdaBackupOptions,
+  type LoadedAdaState,
 } from './db/adaDb';
 import {DEFAULT_ADA_SETTINGS} from './db/adaSeed';
 import {
@@ -59,8 +70,9 @@ import type {
   TripStatus,
 } from './types/ada';
 import {formatEthiopianDate} from './utils/ethiopianCalendar';
-import {nextAvailableAdaMemberId, todayIsoDate} from './utils/formatters';
+import {currentMonthIso, nextAvailableAdaMemberId, todayIsoDate} from './utils/formatters';
 import {ASSOCIATION_LOGO_PATH} from './utils/idCardExport';
+import {mergeRecordFields, stampRecordFieldTimestamps} from './utils/syncMerge';
 import {AdaDeletedMembersView} from './views/ada/AdaDeletedMembersView';
 import {AdaFleetInsuranceView} from './views/ada/AdaFleetInsuranceView';
 import {AdaHowToUseView} from './views/ada/AdaHowToUseView';
@@ -114,6 +126,8 @@ export default function App() {
   const [trips, setTrips] = useState<AdaTrip[]>([]);
   const [mutualAid, setMutualAid] = useState<AdaMutualAidPayout[]>([]);
   const [incidents, setIncidents] = useState<AdaIncidentAdvance[]>([]);
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [isHeaderSyncing, setIsHeaderSyncing] = useState(false);
 
   const [paymentsInitialFilter, setPaymentsInitialFilter] = useState<
     'All' | PaymentApprovalStatus
@@ -123,6 +137,7 @@ export default function App() {
     memberId: string;
     amount: number;
     categoryId?: string;
+    coveredMonths?: string[];
     note?: string;
   } | null>(null);
 
@@ -138,9 +153,18 @@ export default function App() {
     document.documentElement.lang = settings.language || 'en';
   }, [settings.language]);
 
+  const refreshPendingSyncCount = async () => {
+    try {
+      const count = await getSyncQueueCount();
+      setPendingSyncCount(count);
+    } catch {
+      // ignore IndexedDB count read failures
+    }
+  };
+
   useEffect(() => {
     let active = true;
-    initAndLoadAdaDb().then((state) => {
+    initAndLoadAdaDb().then(async (state) => {
       if (!active) return;
       setSettings(state.settings);
       setMembers(state.members);
@@ -150,20 +174,41 @@ export default function App() {
       setTrips(state.trips);
       setMutualAid(state.mutualAid);
       setIncidents(state.incidents);
-      setIsLoading(false);
+      await refreshPendingSyncCount();
+      if (active) setIsLoading(false);
     });
     return () => {
       active = false;
     };
   }, []);
 
+  const syncInFlightRef = useRef(false);
+  const lastBgPullAtRef = useRef(0);
+
+  const applyMergedState = (mergedState: LoadedAdaState) => {
+    setSettings(mergedState.settings);
+    setMembers(mergedState.members);
+    setPayments(mergedState.payments);
+    setPenalties(mergedState.penalties);
+    setExpenses(mergedState.expenses);
+    setTrips(mergedState.trips);
+    setMutualAid(mergedState.mutualAid);
+    setIncidents(mergedState.incidents);
+  };
+
   const triggerBackgroundSync = async (activeSettings: AdaSettings) => {
+    await refreshPendingSyncCount();
     if (!isOnline || activeSettings.autoSyncOnline === false) return;
     if (!isSupabaseSyncConfigured(activeSettings)) return;
+    if (syncInFlightRef.current) return;
+    syncInFlightRef.current = true;
     try {
       await flushSyncQueueToSupabase(activeSettings);
     } catch (err) {
       console.warn('Background Supabase sync deferred:', err);
+    } finally {
+      syncInFlightRef.current = false;
+      await refreshPendingSyncCount();
     }
   };
 
@@ -177,18 +222,40 @@ export default function App() {
       return;
     }
 
-    const flush = () => {
-      void flushSyncQueueToSupabase(settings).catch((err) => {
+    const runAutoSync = async () => {
+      if (syncInFlightRef.current) return;
+      syncInFlightRef.current = true;
+      try {
+        await flushSyncQueueToSupabase(settings);
+        const nowMs = Date.now();
+        if (nowMs - lastBgPullAtRef.current >= 30_000) {
+          lastBgPullAtRef.current = nowMs;
+          const snapshot = await pullSnapshotFromSupabase(settings);
+          const mergedState = await applyCloudSnapshotToLocal(snapshot, settings);
+          applyMergedState(mergedState);
+          await flushSyncQueueToSupabase(mergedState.settings);
+        }
+      } catch (err) {
         console.warn('Online sync flush deferred:', err);
-      });
+      } finally {
+        syncInFlightRef.current = false;
+        await refreshPendingSyncCount();
+      }
     };
 
-    flush();
-    window.addEventListener('online', flush);
-    window.addEventListener('focus', flush);
+    void runAutoSync();
+    const intervalId = window.setInterval(() => {
+      void runAutoSync();
+    }, 45_000);
+    const handleOnlineOrFocus = () => {
+      void runAutoSync();
+    };
+    window.addEventListener('online', handleOnlineOrFocus);
+    window.addEventListener('focus', handleOnlineOrFocus);
     return () => {
-      window.removeEventListener('online', flush);
-      window.removeEventListener('focus', flush);
+      window.clearInterval(intervalId);
+      window.removeEventListener('online', handleOnlineOrFocus);
+      window.removeEventListener('focus', handleOnlineOrFocus);
     };
   }, [
     isLoading,
@@ -228,25 +295,43 @@ export default function App() {
     [settings.currentUserName]
   );
 
-  // Handlers (always persist offline first, queue for Supabase upload, flush when online)
+  // Handlers (always persist offline first with field-level timestamps, queue for Supabase upload, flush when online)
   const handleAddMember = async (member: AdaMember) => {
-    await putAda('members', member);
-    await enqueueSyncItem('members', member.id, member);
-    setMembers((prev) => [...prev, member]);
+    const stamped = stampRecordFieldTimestamps(
+      member,
+      undefined,
+      member.createdAt || new Date().toISOString()
+    );
+    await putAda('members', stamped);
+    await enqueueSyncItem('members', stamped.id, stamped);
+    setMembers((prev) => [...prev, stamped]);
     void triggerBackgroundSync(settings);
   };
 
   const handleBulkAddMembers = async (newMembers: AdaMember[]) => {
-    await bulkPutAda('members', newMembers);
-    await enqueueBulkSyncItems('members', newMembers);
-    setMembers((prev) => [...prev, ...newMembers]);
+    const stampedMembers = newMembers.map((m) =>
+      stampRecordFieldTimestamps(m, undefined, m.createdAt || new Date().toISOString())
+    );
+    await bulkPutAda('members', stampedMembers);
+    await enqueueBulkSyncItems('members', stampedMembers);
+    setMembers((prev) => [...prev, ...stampedMembers]);
     void triggerBackgroundSync(settings);
   };
 
   const handleUpdateMember = async (updated: AdaMember) => {
-    await putAda('members', updated);
-    await enqueueSyncItem('members', updated.id, updated);
-    setMembers((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+    const existing = members.find((m) => m.id === updated.id);
+    const stamped = existing
+      ? updated.fieldTimestamps
+        ? mergeRecordFields(existing, updated)
+        : stampRecordFieldTimestamps(updated, existing)
+      : stampRecordFieldTimestamps(
+          updated,
+          undefined,
+          updated.createdAt || new Date().toISOString()
+        );
+    await putAda('members', stamped);
+    await enqueueSyncItem('members', stamped.id, stamped);
+    setMembers((prev) => prev.map((m) => (m.id === stamped.id ? stamped : m)));
     void triggerBackgroundSync(settings);
   };
 
@@ -254,15 +339,18 @@ export default function App() {
     const existing = members.find((m) => m.id === id);
     if (!existing) return;
     const originalCode = existing.previousMemberId || existing.memberId;
-    const archived: AdaMember = {
-      ...existing,
-      memberId: existing.deletedAt
-        ? existing.memberId
-        : `DEL-${originalCode}-${existing.id.slice(-4)}`,
-      previousMemberId: originalCode,
-      statusBeforeDelete: existing.status,
-      deletedAt: todayIsoDate(),
-    };
+    const archived: AdaMember = stampRecordFieldTimestamps(
+      {
+        ...existing,
+        memberId: existing.deletedAt
+          ? existing.memberId
+          : `DEL-${originalCode}-${existing.id.slice(-4)}`,
+        previousMemberId: originalCode,
+        statusBeforeDelete: existing.status,
+        deletedAt: todayIsoDate(),
+      },
+      existing
+    );
     await putAda('members', archived);
     await enqueueSyncItem('members', archived.id, archived);
     setMembers((prev) => prev.map((m) => (m.id === id ? archived : m)));
@@ -284,14 +372,17 @@ export default function App() {
         m.memberId.trim().toUpperCase() === desiredId.trim().toUpperCase()
     );
     const restoredMemberId = isDesiredTaken ? nextAvailableAdaMemberId(members) : desiredId;
-    const restored: AdaMember = {
-      ...existing,
-      memberId: restoredMemberId,
-      status: existing.statusBeforeDelete ?? 'Active',
-      deletedAt: undefined,
-      statusBeforeDelete: undefined,
-      previousMemberId: undefined,
-    };
+    const restored: AdaMember = stampRecordFieldTimestamps(
+      {
+        ...existing,
+        memberId: restoredMemberId,
+        status: existing.statusBeforeDelete ?? 'Active',
+        deletedAt: undefined,
+        statusBeforeDelete: undefined,
+        previousMemberId: undefined,
+      },
+      existing
+    );
     await putAda('members', restored);
     await enqueueSyncItem('members', restored.id, restored);
     setMembers((prev) => prev.map((m) => (m.id === id ? restored : m)));
@@ -301,7 +392,10 @@ export default function App() {
   const handleUpdateMemberRole = async (memberId: string, nextRole: string) => {
     const existing = members.find((m) => m.id === memberId);
     if (!existing) return;
-    const updated: AdaMember = {...existing, role: nextRole};
+    const updated: AdaMember = stampRecordFieldTimestamps(
+      {...existing, role: nextRole},
+      existing
+    );
     await putAda('members', updated);
     await enqueueSyncItem('members', updated.id, updated);
     setMembers((prev) => prev.map((m) => (m.id === memberId ? updated : m)));
@@ -314,9 +408,14 @@ export default function App() {
   };
 
   const handleSavePayment = async (payment: AdaPayment) => {
-    await putAda('payments', payment);
-    await enqueueSyncItem('payments', payment.id, payment);
-    setPayments((prev) => [payment, ...prev]);
+    const stamped = stampRecordFieldTimestamps(
+      payment,
+      undefined,
+      payment.createdAt || new Date().toISOString()
+    );
+    await putAda('payments', stamped);
+    await enqueueSyncItem('payments', stamped.id, stamped);
+    setPayments((prev) => [stamped, ...prev]);
     void triggerBackgroundSync(settings);
   };
 
@@ -327,11 +426,14 @@ export default function App() {
   ) => {
     const existing = payments.find((p) => p.id === paymentId);
     if (!existing) return;
-    const updated: AdaPayment = {
-      ...existing,
-      status,
-      reviewerRole: reviewerRole ?? existing.reviewerRole,
-    };
+    const updated: AdaPayment = stampRecordFieldTimestamps(
+      {
+        ...existing,
+        status,
+        reviewerRole: reviewerRole ?? existing.reviewerRole,
+      },
+      existing
+    );
     await putAda('payments', updated);
     await enqueueSyncItem('payments', updated.id, updated);
     setPayments((prev) => prev.map((p) => (p.id === paymentId ? updated : p)));
@@ -339,20 +441,28 @@ export default function App() {
   };
 
   const handleSavePenalty = async (penalty: AdaPenalty) => {
-    await putAda('penalties', penalty);
-    await enqueueSyncItem('penalties', penalty.id, penalty);
-    setPenalties((prev) => [penalty, ...prev]);
+    const stamped = stampRecordFieldTimestamps(
+      penalty,
+      undefined,
+      penalty.createdAt || new Date().toISOString()
+    );
+    await putAda('penalties', stamped);
+    await enqueueSyncItem('penalties', stamped.id, stamped);
+    setPenalties((prev) => [stamped, ...prev]);
     void triggerBackgroundSync(settings);
   };
 
   const handleMarkPenaltyPaid = async (penaltyId: string) => {
     const existing = penalties.find((p) => p.id === penaltyId);
     if (!existing) return;
-    const updated: AdaPenalty = {
-      ...existing,
-      status: 'Paid',
-      paidDate: todayIsoDate(),
-    };
+    const updated: AdaPenalty = stampRecordFieldTimestamps(
+      {
+        ...existing,
+        status: 'Paid',
+        paidDate: todayIsoDate(),
+      },
+      existing
+    );
     await putAda('penalties', updated);
     await enqueueSyncItem('penalties', updated.id, updated);
     setPenalties((prev) => prev.map((p) => (p.id === penaltyId ? updated : p)));
@@ -360,9 +470,14 @@ export default function App() {
   };
 
   const handleSaveExpense = async (expense: AdaExpense) => {
-    await putAda('expenses', expense);
-    await enqueueSyncItem('expenses', expense.id, expense);
-    setExpenses((prev) => [expense, ...prev]);
+    const stamped = stampRecordFieldTimestamps(
+      expense,
+      undefined,
+      expense.createdAt || new Date().toISOString()
+    );
+    await putAda('expenses', stamped);
+    await enqueueSyncItem('expenses', stamped.id, stamped);
+    setExpenses((prev) => [stamped, ...prev]);
     void triggerBackgroundSync(settings);
   };
 
@@ -372,7 +487,7 @@ export default function App() {
   ) => {
     const existing = members.find((m) => m.id === memberId);
     if (!existing) return;
-    const updated: AdaMember = {...existing, ...patch};
+    const updated: AdaMember = stampRecordFieldTimestamps({...existing, ...patch}, existing);
     await putAda('members', updated);
     await enqueueSyncItem('members', updated.id, updated);
     setMembers((prev) => prev.map((m) => (m.id === memberId ? updated : m)));
@@ -380,20 +495,28 @@ export default function App() {
   };
 
   const handleSaveTrip = async (trip: AdaTrip) => {
-    await putAda('trips', trip);
-    await enqueueSyncItem('trips', trip.id, trip);
-    setTrips((prev) => [trip, ...prev]);
+    const stamped = stampRecordFieldTimestamps(
+      trip,
+      undefined,
+      trip.createdAt || new Date().toISOString()
+    );
+    await putAda('trips', stamped);
+    await enqueueSyncItem('trips', stamped.id, stamped);
+    setTrips((prev) => [stamped, ...prev]);
     void triggerBackgroundSync(settings);
   };
 
   const handleUpdateTripStatus = async (tripId: string, status: TripStatus) => {
     const existing = trips.find((t) => t.id === tripId);
     if (!existing) return;
-    const updated: AdaTrip = {
-      ...existing,
-      status,
-      completedDate: status === 'Completed' ? todayIsoDate() : existing.completedDate,
-    };
+    const updated: AdaTrip = stampRecordFieldTimestamps(
+      {
+        ...existing,
+        status,
+        completedDate: status === 'Completed' ? todayIsoDate() : existing.completedDate,
+      },
+      existing
+    );
     await putAda('trips', updated);
     await enqueueSyncItem('trips', updated.id, updated);
     setTrips((prev) => prev.map((t) => (t.id === tripId ? updated : t)));
@@ -401,20 +524,28 @@ export default function App() {
   };
 
   const handleSaveMutualAid = async (payout: AdaMutualAidPayout) => {
-    await putAda('mutualAid', payout);
-    await enqueueSyncItem('mutualAid', payout.id, payout);
-    setMutualAid((prev) => [payout, ...prev]);
+    const stamped = stampRecordFieldTimestamps(
+      payout,
+      undefined,
+      payout.createdAt || new Date().toISOString()
+    );
+    await putAda('mutualAid', stamped);
+    await enqueueSyncItem('mutualAid', stamped.id, stamped);
+    setMutualAid((prev) => [stamped, ...prev]);
     void triggerBackgroundSync(settings);
   };
 
   const handleMarkMutualAidPaid = async (payoutId: string) => {
     const existing = mutualAid.find((p) => p.id === payoutId);
     if (!existing) return;
-    const updated: AdaMutualAidPayout = {
-      ...existing,
-      status: 'Paid',
-      paidDate: todayIsoDate(),
-    };
+    const updated: AdaMutualAidPayout = stampRecordFieldTimestamps(
+      {
+        ...existing,
+        status: 'Paid',
+        paidDate: todayIsoDate(),
+      },
+      existing
+    );
     await putAda('mutualAid', updated);
     await enqueueSyncItem('mutualAid', updated.id, updated);
     setMutualAid((prev) => prev.map((p) => (p.id === payoutId ? updated : p)));
@@ -422,20 +553,28 @@ export default function App() {
   };
 
   const handleSaveIncident = async (incident: AdaIncidentAdvance) => {
-    await putAda('incidents', incident);
-    await enqueueSyncItem('incidents', incident.id, incident);
-    setIncidents((prev) => [incident, ...prev]);
+    const stamped = stampRecordFieldTimestamps(
+      incident,
+      undefined,
+      incident.createdAt || new Date().toISOString()
+    );
+    await putAda('incidents', stamped);
+    await enqueueSyncItem('incidents', stamped.id, stamped);
+    setIncidents((prev) => [stamped, ...prev]);
     void triggerBackgroundSync(settings);
   };
 
   const handleMarkIncidentSettled = async (incidentId: string) => {
     const existing = incidents.find((i) => i.id === incidentId);
     if (!existing) return;
-    const updated: AdaIncidentAdvance = {
-      ...existing,
-      status: 'Settled',
-      settledDate: todayIsoDate(),
-    };
+    const updated: AdaIncidentAdvance = stampRecordFieldTimestamps(
+      {
+        ...existing,
+        status: 'Settled',
+        settledDate: todayIsoDate(),
+      },
+      existing
+    );
     await putAda('incidents', updated);
     await enqueueSyncItem('incidents', updated.id, updated);
     setIncidents((prev) => prev.map((i) => (i.id === incidentId ? updated : i)));
@@ -446,62 +585,101 @@ export default function App() {
     settingsOverride?: AdaSettings,
     onProgress?: (msg: string) => void
   ) => {
-    const activeSettings = settingsOverride ?? settings;
-    const res = await pushFullSnapshotToSupabase(
-      {
-        settings: activeSettings,
-        members,
-        payments,
-        penalties,
-        expenses,
-        trips,
-        mutualAid,
-        incidents,
-      },
-      onProgress
-    );
-    const stampedSettings: AdaSettings = {...activeSettings, lastSyncedAt: res.syncedAt};
-    await putAda('settings', stampedSettings);
-    setSettings(stampedSettings);
-    return res;
+    const activeSettings = settingsOverride
+      ? stampRecordFieldTimestamps(settingsOverride, settings)
+      : settings;
+    syncInFlightRef.current = true;
+    try {
+      const res = await pushFullSnapshotToSupabase(
+        {
+          settings: activeSettings,
+          members,
+          payments,
+          penalties,
+          expenses,
+          trips,
+          mutualAid,
+          incidents,
+        },
+        onProgress
+      );
+      onProgress?.('Merging latest updates from other devices...');
+      const snapshot = await pullSnapshotFromSupabase(activeSettings);
+      const mergedState = await applyCloudSnapshotToLocal(snapshot, {
+        ...activeSettings,
+        lastSyncedAt: res.syncedAt,
+      });
+      applyMergedState(mergedState);
+      await flushSyncQueueToSupabase(mergedState.settings);
+      return res;
+    } finally {
+      syncInFlightRef.current = false;
+      await refreshPendingSyncCount();
+    }
   };
 
-  const handleSaveSettings = async (next: AdaSettings) => {
+  const handleSaveSettings = async (next: AdaSettings, skipSync = false) => {
     const configChanged =
       next.supabaseUrl !== settings.supabaseUrl ||
       next.supabaseAnonKey !== settings.supabaseAnonKey ||
       next.supabaseSyncKey !== settings.supabaseSyncKey;
     const needsInitialFullPush =
+      !skipSync &&
       isSupabaseSyncConfigured(next) &&
       isOnline &&
       next.autoSyncOnline !== false &&
       (!next.lastSyncedAt || configChanged);
 
-    await putAda('settings', next);
-    await enqueueSyncItem('settings', 'primary', next);
-    setSettings(next);
+    const stampedSettings = stampRecordFieldTimestamps(next, settings);
+
+    await putAda('settings', stampedSettings);
+    await enqueueSyncItem('settings', 'primary', stampedSettings);
+    await refreshPendingSyncCount();
+    setSettings(stampedSettings);
+
+    if (skipSync) return;
 
     if (needsInitialFullPush) {
-      void handlePushAllToSupabase(next).catch((err) => {
+      void handlePushAllToSupabase(stampedSettings).catch((err) => {
         console.warn('Initial Supabase full push deferred:', err);
       });
     } else {
-      void triggerBackgroundSync(next);
+      void triggerBackgroundSync(stampedSettings);
     }
   };
 
   const handlePullFromSupabase = async (settingsOverride?: AdaSettings) => {
     const activeSettings = settingsOverride ?? settings;
-    const snapshot = await pullSnapshotFromSupabase(activeSettings);
-    const mergedState = await applyCloudSnapshotToLocal(snapshot, activeSettings);
-    setSettings(mergedState.settings);
-    setMembers(mergedState.members);
-    setPayments(mergedState.payments);
-    setPenalties(mergedState.penalties);
-    setExpenses(mergedState.expenses);
-    setTrips(mergedState.trips);
-    setMutualAid(mergedState.mutualAid);
-    setIncidents(mergedState.incidents);
+    syncInFlightRef.current = true;
+    try {
+      const snapshot = await pullSnapshotFromSupabase(activeSettings);
+      const mergedState = await applyCloudSnapshotToLocal(snapshot, activeSettings);
+      applyMergedState(mergedState);
+      await flushSyncQueueToSupabase(mergedState.settings);
+    } finally {
+      syncInFlightRef.current = false;
+      await refreshPendingSyncCount();
+    }
+  };
+
+  const handleQuickHeaderSync = async () => {
+    if (!isOnline || !isSupabaseSyncConfigured(settings) || syncInFlightRef.current) return;
+    syncInFlightRef.current = true;
+    setIsHeaderSyncing(true);
+    try {
+      await flushSyncQueueToSupabase(settings);
+      const snapshot = await pullSnapshotFromSupabase(settings);
+      const mergedState = await applyCloudSnapshotToLocal(snapshot, settings);
+      applyMergedState(mergedState);
+      await flushSyncQueueToSupabase(mergedState.settings);
+      lastBgPullAtRef.current = Date.now();
+    } catch (err) {
+      console.warn('Header quick sync deferred:', err);
+    } finally {
+      syncInFlightRef.current = false;
+      setIsHeaderSyncing(false);
+      await refreshPendingSyncCount();
+    }
   };
 
   const handleToggleTheme = async () => {
@@ -509,42 +687,23 @@ export default function App() {
     await handleSaveSettings({...settings, theme: nextTheme});
   };
 
-  const handleBuildBackup = (): AdaFullBackup => ({
-    schemaVersion: 3,
-    exportedAt: new Date().toISOString(),
-    app: 'ADA-System',
-    settings,
-    members,
-    payments,
-    penalties,
-    expenses,
-    trips,
-    mutualAid,
-    incidents,
-  });
+  const handleBuildBackup = async (): Promise<AdaFullBackup> =>
+    exportFullAdaBackupFromDb();
 
-  const handleRestoreBackup = async (backup: AdaFullBackup) => {
-    const state = await importAdaBackup(backup);
-    setSettings(state.settings);
-    setMembers(state.members);
-    setPayments(state.payments);
-    setPenalties(state.penalties);
-    setExpenses(state.expenses);
-    setTrips(state.trips);
-    setMutualAid(state.mutualAid);
-    setIncidents(state.incidents);
+  const handleRestoreBackup = async (
+    backup: AdaFullBackup,
+    options?: ImportAdaBackupOptions
+  ): Promise<LoadedAdaState> => {
+    const state = await importAdaBackup(backup, options);
+    applyMergedState(state);
+    await refreshPendingSyncCount();
+    return state;
   };
 
   const handleResetDemoData = async () => {
     const state = await resetAdaToDemo();
-    setSettings(state.settings);
-    setMembers(state.members);
-    setPayments(state.payments);
-    setPenalties(state.penalties);
-    setExpenses(state.expenses);
-    setTrips(state.trips);
-    setMutualAid(state.mutualAid);
-    setIncidents(state.incidents);
+    applyMergedState(state);
+    await refreshPendingSyncCount();
   };
 
   const navigate = (view: AdaView) => {
@@ -567,6 +726,7 @@ export default function App() {
       memberId,
       amount: totalDue,
       categoryId: 'cat_in_monthly',
+      coveredMonths: [currentMonthIso()],
       note: `Monthly dues + ${daysLate}d late charge`,
     });
     setOpenCreatePaymentOnMount(true);
@@ -579,6 +739,7 @@ export default function App() {
   }, [activeView, settings.language]);
 
   const isDark = settings.theme === 'dark';
+  const holidayTheme = resolveHolidayTheme(settings.holidayTheme);
   const ecTodayLabel =
     settings.showEthiopianCalendar !== false
       ? formatEthiopianDate(todayIsoDate(), settings.language)
@@ -594,7 +755,11 @@ export default function App() {
 
   return (
     <AmharicTypingProvider>
-    <div className="ada-canvas-bg flex min-h-screen text-slate-900 dark:text-slate-100">
+    <div
+      data-holiday-theme={holidayTheme}
+      className="ada-canvas-bg relative flex min-h-screen text-slate-900 dark:text-slate-100"
+    >
+      <HolidayAtmosphereOverlay theme={holidayTheme} />
       {/* Mobile Sidebar Overlay */}
       {mobileMenuOpen && (
         <div
@@ -686,6 +851,8 @@ export default function App() {
           })}
         </nav>
 
+        <HolidaySidebarCard theme={holidayTheme} lang={settings.language} />
+
         <div className="border-t border-slate-300/70 bg-[#E8EEF7] p-4 text-xs dark:border-slate-800 dark:bg-[#080E1A]">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#0B2C5D] text-xs font-bold text-amber-300 dark:bg-[#034EA2]">
@@ -756,6 +923,36 @@ export default function App() {
               </span>
             </button>
 
+            {isSupabaseSyncConfigured(settings) && (
+              <button
+                type="button"
+                onClick={handleQuickHeaderSync}
+                disabled={!isOnline || isHeaderSyncing}
+                title={
+                  !isOnline
+                    ? 'Offline — changes stay queued and sync when back online'
+                    : pendingSyncCount > 0
+                      ? `Sync ${pendingSyncCount} pending change(s) with Supabase`
+                      : 'Sync & merge latest updates with Supabase'
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 text-[#034EA2] dark:text-sky-400 ${
+                    isHeaderSyncing ? 'animate-spin' : ''
+                  }`}
+                />
+                <span className="hidden sm:inline">
+                  {isHeaderSyncing ? 'Syncing' : 'Sync'}
+                </span>
+                {pendingSyncCount > 0 && (
+                  <span className="font-mono text-[11px] font-bold tabular-nums text-amber-600 dark:text-amber-400">
+                    {pendingSyncCount}
+                  </span>
+                )}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={openPendingPaymentsShortcut}
@@ -817,6 +1014,11 @@ export default function App() {
               </div>
             ) : (
               <>
+                <HolidayViewBanner
+                  theme={holidayTheme}
+                  context={activeView}
+                  lang={settings.language}
+                />
                 {activeView === 'overview' && (
                   <AdaOverviewView
                     settings={settings}

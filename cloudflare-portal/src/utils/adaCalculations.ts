@@ -1,5 +1,10 @@
 import type {AdaExpense, AdaMember, AdaPayment, AdaSettings, LanguageCode} from '../types/ada';
+import {toEthiopianDate} from './ethiopianCalendar';
 import {currentMonthIso, daysUntil, formatCurrency, formatDate} from './formatters';
+
+export const DUE_SOON_WARNING_DAYS = 10;
+
+const MONTH_KEY_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export function calculateAgeFromDob(dob: string): number | '' {
   if (!dob) return '';
@@ -14,6 +19,325 @@ export function calculateAgeFromDob(dob: string): number | '' {
   return age >= 0 ? age : '';
 }
 
+export function isMonthlyDuesPayment(payment: AdaPayment): boolean {
+  return (
+    payment.categoryId === 'cat_in_monthly' ||
+    payment.categoryName.trim().toLowerCase() === 'monthly dues'
+  );
+}
+
+export function normalizeMonthKey(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim().slice(0, 7);
+  return MONTH_KEY_RE.test(trimmed) ? trimmed : null;
+}
+
+export function addMonthsIso(monthKey: string, delta: number): string {
+  const norm = normalizeMonthKey(monthKey);
+  if (!norm) return currentMonthIso();
+  const [y, m] = norm.split('-').map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function monthKeyFromDate(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function getMonthsDifference(fromMonth: string, toMonth: string): number {
+  const a = normalizeMonthKey(fromMonth);
+  const b = normalizeMonthKey(toMonth);
+  if (!a || !b) return 0;
+  const [ay, am] = a.split('-').map(Number);
+  const [by, bm] = b.split('-').map(Number);
+  return (by - ay) * 12 + (bm - am);
+}
+
+export function enumerateMonthsRange(startMonth: string, endMonth: string): string[] {
+  const s = normalizeMonthKey(startMonth);
+  const e = normalizeMonthKey(endMonth);
+  if (!s || !e || s > e) return [];
+  const diff = Math.min(240, getMonthsDifference(s, e));
+  const out: string[] = [];
+  for (let i = 0; i <= diff; i++) {
+    out.push(addMonthsIso(s, i));
+  }
+  return out;
+}
+
+export function formatMonthKeyShort(monthKey: string): string {
+  const norm = normalizeMonthKey(monthKey);
+  if (!norm) return monthKey;
+  const [y, m] = norm.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString('en-US', {
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+export function formatMonthShortName(monthKey: string): string {
+  const norm = normalizeMonthKey(monthKey);
+  if (!norm) return monthKey;
+  const [y, m] = norm.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString('en-US', {month: 'short'});
+}
+
+export function formatEthiopianMonthSubLabel(monthKey: string, lang: LanguageCode): string {
+  const norm = normalizeMonthKey(monthKey);
+  if (!norm) return '';
+  const ec = toEthiopianDate(`${norm}-15`);
+  if (!ec) return '';
+  if (lang === 'am' || lang === 'ti') {
+    return `${ec.monthNameGez} ${ec.year}`;
+  }
+  return `${ec.monthNameEn} ${ec.year}`;
+}
+
+export function getPaymentCoveredMonths(payment: AdaPayment): string[] {
+  if (Array.isArray(payment.coveredMonths) && payment.coveredMonths.length > 0) {
+    const uniq = new Set<string>();
+    for (const raw of payment.coveredMonths) {
+      const norm = normalizeMonthKey(raw);
+      if (norm) uniq.add(norm);
+    }
+    return Array.from(uniq).sort();
+  }
+  if (isMonthlyDuesPayment(payment)) {
+    const fallback = normalizeMonthKey(payment.date);
+    return fallback ? [fallback] : [];
+  }
+  return [];
+}
+
+export type MemberStandingState =
+  | 'advance_protected'
+  | 'paid_current'
+  | 'due_soon_warning'
+  | 'due_this_month'
+  | 'pending_review'
+  | 'overdue';
+
+export interface MemberCoverageSummary {
+  memberId: string;
+  joinMonth: string;
+  currentMonth: string;
+  currentMonthCovered: boolean;
+  currentMonthPending: boolean;
+  approvedMonths: string[];
+  pendingMonths: string[];
+  missedPastMonths: string[];
+  paidThroughMonth: string | null;
+  advanceMonthsRemaining: number;
+  nextDueMonth: string;
+  nextDueDateStr: string;
+  daysUntilNextDue: number;
+  daysLate: number;
+  isOverdueNow: boolean;
+  isDueSoonWarning: boolean;
+  standingState: MemberStandingState;
+  paymentsByMonth: Record<string, AdaPayment[]>;
+}
+
+function diffDaysLocal(fromDate: Date, toIsoDate: string): number {
+  const [y, m, d] = toIsoDate.split('-').map(Number);
+  const start = new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate());
+  const target = new Date(y, m - 1, d);
+  return Math.round((target.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+export function getMemberCoverageSummary(
+  member: AdaMember,
+  payments: AdaPayment[],
+  settings: AdaSettings,
+  nowOverride?: Date
+): MemberCoverageSummary {
+  const now = nowOverride ? new Date(nowOverride) : new Date();
+  const currentMonth = monthKeyFromDate(now);
+  const todayDay = now.getDate();
+  const dueDay = Math.max(1, Math.min(28, settings.monthlyDueDay));
+  const dueDayStr = String(dueDay).padStart(2, '0');
+
+  const joinNorm = normalizeMonthKey(member.joinDate) ?? normalizeMonthKey(member.createdAt) ?? currentMonth;
+  const joinMonth = joinNorm > currentMonth ? currentMonth : joinNorm;
+
+  const approvedSet = new Set<string>();
+  const pendingSet = new Set<string>();
+  const paymentsByMonth: Record<string, AdaPayment[]> = {};
+
+  for (const p of payments) {
+    if (p.memberId !== member.id) continue;
+    if (!isMonthlyDuesPayment(p) && (!Array.isArray(p.coveredMonths) || p.coveredMonths.length === 0)) {
+      continue;
+    }
+    const months = getPaymentCoveredMonths(p);
+    if (months.length === 0) continue;
+
+    for (const mk of months) {
+      if (!paymentsByMonth[mk]) paymentsByMonth[mk] = [];
+      paymentsByMonth[mk].push(p);
+      if (p.status === 'Approved') approvedSet.add(mk);
+      else if (p.status === 'Pending') pendingSet.add(mk);
+    }
+  }
+
+  for (const mk of Object.keys(paymentsByMonth)) {
+    paymentsByMonth[mk].sort((a, b) => b.date.localeCompare(a.date));
+  }
+
+  const approvedMonths = Array.from(approvedSet).sort();
+  const pendingMonths = Array.from(pendingSet).filter((m) => !approvedSet.has(m)).sort();
+
+  const currentMonthCovered = approvedSet.has(currentMonth);
+  const currentMonthPending = !currentMonthCovered && pendingSet.has(currentMonth);
+
+  let paidThroughMonth: string | null = null;
+  let advanceMonthsRemaining = 0;
+
+  if (currentMonthCovered) {
+    let cursor = currentMonth;
+    while (approvedSet.has(addMonthsIso(cursor, 1))) {
+      cursor = addMonthsIso(cursor, 1);
+      advanceMonthsRemaining++;
+    }
+    paidThroughMonth = cursor;
+  } else if (approvedMonths.length > 0) {
+    paidThroughMonth = approvedMonths[approvedMonths.length - 1];
+  }
+
+  const nextDueMonth = currentMonthCovered
+    ? addMonthsIso(paidThroughMonth ?? currentMonth, 1)
+    : currentMonth;
+  const nextDueDateStr = `${nextDueMonth}-${dueDayStr}`;
+  const daysUntilNextDue = diffDaysLocal(now, nextDueDateStr);
+
+  const isOverdueNow = !currentMonthCovered && todayDay > dueDay;
+  const daysLate = isOverdueNow ? todayDay - dueDay : 0;
+
+  const isDueSoonWarning =
+    currentMonthCovered &&
+    advanceMonthsRemaining === 0 &&
+    daysUntilNextDue >= 0 &&
+    daysUntilNextDue <= DUE_SOON_WARNING_DAYS;
+
+  const missedPastMonths: string[] = [];
+  if (joinMonth < currentMonth) {
+    const prevMonth = addMonthsIso(currentMonth, -1);
+    for (const mk of enumerateMonthsRange(joinMonth, prevMonth)) {
+      if (!approvedSet.has(mk) && !pendingSet.has(mk)) {
+        missedPastMonths.push(mk);
+      }
+    }
+  }
+
+  let standingState: MemberStandingState;
+  if (isOverdueNow) {
+    standingState = 'overdue';
+  } else if (currentMonthPending) {
+    standingState = 'pending_review';
+  } else if (!currentMonthCovered) {
+    standingState = 'due_this_month';
+  } else if (advanceMonthsRemaining > 0) {
+    standingState = 'advance_protected';
+  } else if (isDueSoonWarning) {
+    standingState = 'due_soon_warning';
+  } else {
+    standingState = 'paid_current';
+  }
+
+  return {
+    memberId: member.id,
+    joinMonth,
+    currentMonth,
+    currentMonthCovered,
+    currentMonthPending,
+    approvedMonths,
+    pendingMonths,
+    missedPastMonths,
+    paidThroughMonth,
+    advanceMonthsRemaining,
+    nextDueMonth,
+    nextDueDateStr,
+    daysUntilNextDue,
+    daysLate,
+    isOverdueNow,
+    isDueSoonWarning,
+    standingState,
+    paymentsByMonth,
+  };
+}
+
+export interface CalendarMonthCell {
+  monthKey: string;
+  monthIndex: number;
+  shortName: string;
+  ethiopianLabel: string;
+  status:
+    | 'before_join'
+    | 'missed_past'
+    | 'paid_past'
+    | 'paid_current'
+    | 'advance_paid'
+    | 'pending'
+    | 'current_overdue'
+    | 'current_due'
+    | 'future_unpaid';
+  isCurrentMonth: boolean;
+  payments: AdaPayment[];
+}
+
+export function buildMemberYearCalendarCells(
+  member: AdaMember,
+  payments: AdaPayment[],
+  settings: AdaSettings,
+  year: number,
+  nowOverride?: Date
+): CalendarMonthCell[] {
+  const now = nowOverride ? new Date(nowOverride) : new Date();
+  const currentMonth = monthKeyFromDate(now);
+  const dueDay = Math.max(1, Math.min(28, settings.monthlyDueDay));
+  const summary = getMemberCoverageSummary(member, payments, settings, now);
+  const approvedSet = new Set(summary.approvedMonths);
+  const pendingSet = new Set(summary.pendingMonths);
+  const lang = settings.language;
+
+  const cells: CalendarMonthCell[] = [];
+  for (let mIdx = 0; mIdx < 12; mIdx++) {
+    const monthKey = `${year}-${String(mIdx + 1).padStart(2, '0')}`;
+    const isCurrentMonth = monthKey === currentMonth;
+    const isApproved = approvedSet.has(monthKey);
+    const isPending = pendingSet.has(monthKey);
+    const cellPayments = summary.paymentsByMonth[monthKey] ?? [];
+
+    let status: CalendarMonthCell['status'];
+    if (isApproved) {
+      if (monthKey > currentMonth) status = 'advance_paid';
+      else if (isCurrentMonth) status = 'paid_current';
+      else status = 'paid_past';
+    } else if (isPending) {
+      status = 'pending';
+    } else if (monthKey < summary.joinMonth) {
+      status = 'before_join';
+    } else if (isCurrentMonth) {
+      status = now.getDate() > dueDay ? 'current_overdue' : 'current_due';
+    } else if (monthKey < currentMonth) {
+      status = 'missed_past';
+    } else {
+      status = 'future_unpaid';
+    }
+
+    cells.push({
+      monthKey,
+      monthIndex: mIdx,
+      shortName: formatMonthShortName(monthKey),
+      ethiopianLabel: formatEthiopianMonthSubLabel(monthKey, lang),
+      status,
+      isCurrentMonth,
+      payments: cellPayments,
+    });
+  }
+  return cells;
+}
+
 export interface OverdueAccountRow {
   member: AdaMember;
   monthlyDues: number;
@@ -22,20 +346,24 @@ export interface OverdueAccountRow {
   dailyCharge: number;
   lateCharges: number;
   totalDue: number;
+  missedPastCount?: number;
 }
 
 export function calculateOverdueAccounts(
   members: AdaMember[],
   payments: AdaPayment[],
-  settings: AdaSettings
+  settings: AdaSettings,
+  nowOverride?: Date
 ): {
   rows: OverdueAccountRow[];
   totalLateCharges: number;
   totalOutstanding: number;
   currentDueDateStr: string;
+  dueSoonMembers: MemberCoverageSummary[];
+  advanceCoveredCount: number;
 } {
-  const now = new Date();
-  const currentMonth = currentMonthIso();
+  const now = nowOverride ? new Date(nowOverride) : new Date();
+  const currentMonth = monthKeyFromDate(now);
   const dueDay = Math.max(1, Math.min(28, settings.monthlyDueDay));
   const dueDateStr = `${currentMonth}-${String(dueDay).padStart(2, '0')}`;
   const todayDay = now.getDate();
@@ -43,22 +371,19 @@ export function calculateOverdueAccounts(
 
   const activeMembers = members.filter((m) => !m.deletedAt && m.status === 'Active');
 
-  const paidMonthlySet = new Set<string>();
-  for (const p of payments) {
-    if (
-      p.status === 'Approved' &&
-      p.date.startsWith(currentMonth) &&
-      (p.categoryId === 'cat_in_monthly' || p.categoryName.toLowerCase() === 'monthly dues')
-    ) {
-      paidMonthlySet.add(p.memberId);
-    }
-  }
-
   const rows: OverdueAccountRow[] = [];
+  const dueSoonMembers: MemberCoverageSummary[] = [];
+  let advanceCoveredCount = 0;
 
-  if (daysLate > 0) {
-    for (const member of activeMembers) {
-      if (paidMonthlySet.has(member.id)) continue;
+  for (const member of activeMembers) {
+    const cov = getMemberCoverageSummary(member, payments, settings, now);
+    if (cov.advanceMonthsRemaining > 0) {
+      advanceCoveredCount++;
+    }
+    if (cov.isDueSoonWarning) {
+      dueSoonMembers.push(cov);
+    }
+    if (daysLate > 0 && !cov.currentMonthCovered) {
       const lateCharges = daysLate * settings.dailyLateCharge;
       const totalDue = settings.monthlyDueAmount + lateCharges;
       rows.push({
@@ -69,6 +394,7 @@ export function calculateOverdueAccounts(
         dailyCharge: settings.dailyLateCharge,
         lateCharges,
         totalDue,
+        missedPastCount: cov.missedPastMonths.length,
       });
     }
   }
@@ -81,6 +407,8 @@ export function calculateOverdueAccounts(
     totalLateCharges,
     totalOutstanding,
     currentDueDateStr: dueDateStr,
+    dueSoonMembers,
+    advanceCoveredCount,
   };
 }
 
@@ -215,9 +543,7 @@ export function buildMonthlySeries(
     );
     const income = approvedInMonth.reduce((sum, p) => sum + p.amount, 0);
     const monthlyDues = approvedInMonth
-      .filter(
-        (p) => p.categoryId === 'cat_in_monthly' || p.categoryName.toLowerCase() === 'monthly dues'
-      )
+      .filter((p) => isMonthlyDuesPayment(p))
       .reduce((sum, p) => sum + p.amount, 0);
 
     const monthExpenses = expenses

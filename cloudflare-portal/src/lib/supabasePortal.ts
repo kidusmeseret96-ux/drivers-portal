@@ -10,6 +10,7 @@ import {
   type AdaPenalty,
   type AdaSettings,
   type AdaTrip,
+  type HolidayTheme,
   type LanguageCode,
 } from '../types/ada';
 
@@ -43,6 +44,7 @@ export interface PortalBranding {
   associationName: string;
   logoDataUrl?: string;
   language: LanguageCode;
+  holidayTheme?: HolidayTheme;
 }
 
 export interface PortalSession {
@@ -95,10 +97,15 @@ export async function fetchPortalBranding(): Promise<PortalBranding> {
     };
   }
   const d = data as Partial<PortalBranding>;
+  const holidayTheme: HolidayTheme =
+    d.holidayTheme === 'christmas' || d.holidayTheme === 'resurrection'
+      ? d.holidayTheme
+      : 'none';
   return {
     associationName: d.associationName || DEFAULT_ADA_SETTINGS.associationName,
     logoDataUrl: d.logoDataUrl ?? undefined,
     language: (d.language as LanguageCode) || 'en',
+    holidayTheme,
   };
 }
 

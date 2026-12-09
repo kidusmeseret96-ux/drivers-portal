@@ -47,7 +47,7 @@ import type {
   TripStatus,
 } from '../types/ada';
 import {formatEthiopianDate} from '../utils/ethiopianCalendar';
-import {nextAvailableAdaMemberId, todayIsoDate} from '../utils/formatters';
+import {nextAvailableAdaMemberId, todayIsoDate, currentMonthIso} from '../utils/formatters';
 import {ASSOCIATION_LOGO_PATH} from '../utils/idCardExport';
 import {AdaDeletedMembersView} from '../views/ada/AdaDeletedMembersView';
 import {AdaFleetInsuranceView} from '../views/ada/AdaFleetInsuranceView';
@@ -64,6 +64,12 @@ import {AdaReportsView} from '../views/ada/AdaReportsView';
 import {AdaSettingsView} from '../views/ada/AdaSettingsView';
 import {AdaTripsView} from '../views/ada/AdaTripsView';
 import {AmharicKeyboardToggle} from './AmharicInput';
+import {
+  HolidayAtmosphereOverlay,
+  HolidaySidebarCard,
+  HolidayViewBanner,
+  resolveHolidayTheme,
+} from './HolidayThemeSystem';
 
 interface NavConfig {
   id: AdaView;
@@ -128,6 +134,7 @@ export const OfficePortalShell: React.FC<OfficePortalShellProps> = ({
     memberId: string;
     amount: number;
     categoryId?: string;
+    coveredMonths?: string[];
     note?: string;
   } | null>(null);
 
@@ -380,13 +387,18 @@ export const OfficePortalShell: React.FC<OfficePortalShellProps> = ({
   }, [activeView, language]);
 
   const isDark = settings.theme === 'dark';
+  const holidayTheme = resolveHolidayTheme(settings.holidayTheme);
   const ecTodayLabel =
     settings.showEthiopianCalendar !== false
       ? formatEthiopianDate(todayIsoDate(), language)
       : '';
 
   return (
-    <div className="ada-canvas-bg flex min-h-screen text-slate-900 dark:text-slate-100">
+    <div
+      data-holiday-theme={holidayTheme}
+      className="ada-canvas-bg relative flex min-h-screen text-slate-900 dark:text-slate-100"
+    >
+      <HolidayAtmosphereOverlay theme={holidayTheme} />
       {mobileMenuOpen && (
         <div
           className="fixed inset-0 z-30 bg-slate-950/60 backdrop-blur-xs lg:hidden"
@@ -473,6 +485,8 @@ export const OfficePortalShell: React.FC<OfficePortalShellProps> = ({
             );
           })}
         </nav>
+
+        <HolidaySidebarCard theme={holidayTheme} lang={language} />
 
         <div className="border-t border-slate-300/70 bg-[#E8EEF7] p-4 text-xs dark:border-slate-800 dark:bg-[#080E1A]">
           <div className="flex items-center gap-2.5">
@@ -622,6 +636,12 @@ export const OfficePortalShell: React.FC<OfficePortalShellProps> = ({
               </div>
             )}
 
+            <HolidayViewBanner
+              theme={holidayTheme}
+              context={activeView}
+              lang={language}
+            />
+
             {activeView === 'overview' && (
               <AdaOverviewView
                 settings={activeSettings}
@@ -728,6 +748,7 @@ export const OfficePortalShell: React.FC<OfficePortalShellProps> = ({
                     memberId,
                     amount: totalDue,
                     categoryId: 'cat_in_monthly',
+                    coveredMonths: [currentMonthIso()],
                     note: `Monthly dues + ${daysLate}d late charge`,
                   });
                   setOpenCreatePaymentOnMount(true);

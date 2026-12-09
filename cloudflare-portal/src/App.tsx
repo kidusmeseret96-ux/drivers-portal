@@ -13,6 +13,7 @@ import {
   type PortalSession,
   type PortalWorkspace,
 } from './lib/supabasePortal';
+import {resolveHolidayTheme} from './components/HolidayThemeSystem';
 import type {LanguageCode} from './types/ada';
 
 const PORTAL_LANG_STORAGE_KEY = 'routeledger_portal_lang';
@@ -70,6 +71,12 @@ export default function App() {
     try {
       const ws = await portalGetWorkspace(activeSession.token);
       setWorkspace(ws);
+      setBranding((prev) => ({
+        ...prev,
+        associationName: ws.settings?.associationName || prev.associationName,
+        logoDataUrl: ws.settings?.logoDataUrl ?? prev.logoDataUrl,
+        holidayTheme: ws.settings?.holidayTheme ?? prev.holidayTheme,
+      }));
       if (!getSavedPortalLanguage() && ws.settings?.language) {
         setLanguage(ws.settings.language);
       }
@@ -113,8 +120,12 @@ export default function App() {
   }
 
   if (loadingWorkspace && !workspace) {
+    const activeTheme = resolveHolidayTheme(branding.holidayTheme);
     return (
-      <div className="ada-canvas-bg flex min-h-screen items-center justify-center p-6">
+      <div
+        data-holiday-theme={activeTheme}
+        className="ada-canvas-bg flex min-h-screen items-center justify-center p-6"
+      >
         <div className="ada-surface rounded-2xl border px-8 py-6 text-center">
           <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-[#0B2C5D] border-t-transparent" />
           <p className="mt-3 text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -126,8 +137,12 @@ export default function App() {
   }
 
   if (loadError && !workspace) {
+    const activeTheme = resolveHolidayTheme(branding.holidayTheme);
     return (
-      <div className="ada-canvas-bg flex min-h-screen items-center justify-center p-6">
+      <div
+        data-holiday-theme={activeTheme}
+        className="ada-canvas-bg flex min-h-screen items-center justify-center p-6"
+      >
         <div className="ada-surface max-w-md space-y-4 rounded-2xl border p-6 text-center">
           <p className="text-sm font-semibold text-red-700 dark:text-red-400">{loadError}</p>
           <div className="flex justify-center gap-2">

@@ -3,6 +3,11 @@ import {AlertCircle, Eye, EyeOff, Lock, ShieldCheck, User} from 'lucide-react';
 import {translate} from '../i18n/translations';
 import type {AdaSettings} from '../types/ada';
 import {ASSOCIATION_AMHARIC_TITLE, ASSOCIATION_LOGO_PATH} from '../utils/idCardExport';
+import {
+  HolidayAtmosphereOverlay,
+  HolidayLoginShowcase,
+  resolveHolidayTheme,
+} from './HolidayThemeSystem';
 
 interface LoginScreenProps {
   settings: AdaSettings;
@@ -36,15 +41,23 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({settings, onUnlock}) =>
     }
   };
 
+  const holidayTheme = resolveHolidayTheme(settings.holidayTheme);
+
   return (
-    <div className="ada-canvas-bg flex min-h-screen items-center justify-center p-4">
-      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-2xl dark:border-slate-700 dark:bg-[#0F172A]">
+    <div
+      data-holiday-theme={holidayTheme}
+      className="ada-canvas-bg relative flex min-h-screen items-center justify-center p-4"
+    >
+      <HolidayAtmosphereOverlay theme={holidayTheme} />
+      <div className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-2xl dark:border-slate-700 dark:bg-[#0F172A]">
         {/* Ethiopian Tri-Color Top Stripe */}
         <div className="grid h-1.5 grid-cols-3">
           <div className="bg-[#078930]" />
           <div className="bg-[#FCDD09]" />
           <div className="bg-[#DA121A]" />
         </div>
+
+        <HolidayLoginShowcase theme={holidayTheme} lang={settings.language} />
 
         {/* Association Letterhead */}
         <div className="bg-[#0B2C5D] px-6 py-6 text-center text-white dark:bg-[#0B172B]">

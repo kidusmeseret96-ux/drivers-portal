@@ -8,6 +8,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  GitMerge,
   Globe,
   Languages,
   Lock,
@@ -24,6 +25,7 @@ import {
 import {AmharicTextInput} from '../../components/AmharicInput';
 import {BatchIdPrintSection} from '../../components/BatchIdPrintSection';
 import {ModalShell} from '../../components/ModalShell';
+import type {ImportAdaBackupOptions, LoadedAdaState} from '../../db/adaDb';
 import {getDefaultFullAccessRoles, isSupabaseSyncConfigured} from '../../db/supabaseSync';
 import {LANGUAGE_OPTIONS, translate, translateRole} from '../../i18n/translations';
 import {
@@ -32,10 +34,28 @@ import {
   type AdaSettings,
   type CategoryConfig,
   DEFAULT_MEMBER_ROLES,
+  type HolidayTheme,
   type LanguageCode,
 } from '../../types/ada';
 import {
+  AdeyAbebaSvg,
+  AdwaTricolorSvg,
+  CalvaryCrossSvg,
+  CandyCaneSvg,
+  EidLanternSvg,
+  ElfBadgeSvg,
+  GennaCandleSvg,
+  IrreechaGrassSvg,
+  LastSupperChaliceSvg,
+  MeskelFlameSvg,
+  OpenBibleSvg,
+  SantaBadgeSvg,
+  StockingSvg,
+  TimketUmbrellaSvg,
+} from '../../components/HolidayThemeSystem';
+import {
   compressImageToDataUrl,
+  countBackupImages,
   createId,
   downloadJson,
   todayIsoDate,
@@ -45,9 +65,12 @@ import {ASSOCIATION_LOGO_PATH} from '../../utils/idCardExport';
 interface AdaSettingsViewProps {
   settings: AdaSettings;
   members?: AdaMember[];
-  onSaveSettings: (next: AdaSettings) => Promise<void>;
-  onBuildBackup: () => AdaFullBackup;
-  onRestoreBackup: (backup: AdaFullBackup) => Promise<void>;
+  onSaveSettings: (next: AdaSettings, skipSync?: boolean) => Promise<void>;
+  onBuildBackup: () => Promise<AdaFullBackup> | AdaFullBackup;
+  onRestoreBackup: (
+    backup: AdaFullBackup,
+    options?: ImportAdaBackupOptions
+  ) => Promise<LoadedAdaState>;
   onResetDemoData: () => Promise<void>;
   onPushAllToSupabase?: (
     settingsOverride?: AdaSettings,
@@ -274,6 +297,9 @@ export const AdaSettingsView: React.FC<AdaSettingsViewProps> = ({
   const [syncError, setSyncError] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [backupError, setBackupError] = useState<string | null>(null);
+  const [backupStatus, setBackupStatus] = useState<string | null>(null);
+  const [isBackingUp, setIsBackingUp] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [newRoleInput, setNewRoleInput] = useState('');
   const [newMemberRoleInput, setNewMemberRoleInput] = useState('');
@@ -286,7 +312,7 @@ export const AdaSettingsView: React.FC<AdaSettingsViewProps> = ({
 
   const showNotice = (msg: string) => {
     setNotice(msg);
-    setTimeout(() => setNotice(null), 4000);
+    setTimeout(() => setNotice(null), 5000);
   };
 
   const activeMemberRoles =
@@ -397,31 +423,89 @@ export const AdaSettingsView: React.FC<AdaSettingsViewProps> = ({
     await onSaveSettings(updated);
   };
 
+  const handleHolidayThemeChange = async (nextHoliday: HolidayTheme) => {
+    const updated = {...form, holidayTheme: nextHoliday};
+    setForm(updated);
+    await onSaveSettings(updated);
+    showNotice(
+      nextHoliday === 'christmas'
+        ? 'Christmas Theme activated! Falling snow, Santa, elves, candy canes & stockings now appear across all pages & portals.'
+        : nextHoliday === 'resurrection'
+          ? "Christ's Resurrection Theme activated! Calvary cross, Last Supper & Bible Scripture reflections now appear across all pages & portals."
+          : 'Standard Official Theme restored across all pages & portals.'
+    );
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     await onSaveSettings(form);
     showNotice(translate(form.language, 'settingsSavedNotice'));
   };
 
-  const handleImportBackup = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleExportBackup = async () => {
+    setBackupError(null);
+    setIsBackingUp(true);
+    setBackupStatus('Packaging all records & embedded images...');
+    try {
+      const backup = await onBuildBackup();
+      const imageCount = countBackupImages(backup);
+      downloadJson(`ada-system-backup-${todayIsoDate()}.json`, backup);
+      setBackupStatus(null);
+      showNotice(
+        `${translate(lang, 'backupExportedNotice')} (${backup.members.length} members, ${backup.payments.length} payments, ${imageCount} images included)`
+      );
+    } catch (err) {
+      setBackupStatus(null);
+      setBackupError(
+        err instanceof Error ? err.message : translate(lang, 'backupFailedNotice')
+      );
+    } finally {
+      setIsBackingUp(false);
+    }
+  };
+
+  const handleImportBackup = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    mode: 'replace' | 'merge' = 'replace'
+  ) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = async () => {
-      try {
-        const parsed = JSON.parse(String(reader.result || '')) as AdaFullBackup;
-        if (!parsed || !Array.isArray(parsed.members)) {
-          showNotice(translate(lang, 'backupInvalidNotice'));
-          return;
-        }
-        await onRestoreBackup(parsed);
-        showNotice(translate(lang, 'backupRestoredNotice'));
-      } catch {
-        showNotice(translate(lang, 'backupFailedNotice'));
-      }
-    };
-    reader.readAsText(file);
     e.target.value = '';
+    if (!file) return;
+
+    setBackupError(null);
+    setIsBackingUp(true);
+    setBackupStatus(`Reading ${file.name}...`);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as AdaFullBackup;
+      if (!parsed || !Array.isArray(parsed.members)) {
+        setBackupStatus(null);
+        setBackupError(translate(lang, 'backupInvalidNotice'));
+        return;
+      }
+      const restored = await onRestoreBackup(parsed, {
+        mode,
+        onProgress: (msg) => setBackupStatus(msg),
+      });
+      const imageCount = countBackupImages(restored);
+      setBackupStatus(null);
+      if (mode === 'merge') {
+        showNotice(
+          `Merged backup cleanly without overwriting device edits (${restored.members.length} members, ${restored.payments.length} payments, ${imageCount} images).`
+        );
+      } else {
+        showNotice(
+          `${translate(lang, 'backupRestoredNotice')} (${restored.members.length} members, ${restored.payments.length} payments, ${imageCount} images restored)`
+        );
+      }
+    } catch (err) {
+      setBackupStatus(null);
+      setBackupError(
+        err instanceof Error ? err.message : translate(lang, 'backupFailedNotice')
+      );
+    } finally {
+      setIsBackingUp(false);
+    }
   };
 
   return (
@@ -996,6 +1080,331 @@ export const AdaSettingsView: React.FC<AdaSettingsViewProps> = ({
           </section>
         </div>
 
+        {/* Seasonal Holiday & Sacred App Themes */}
+        <section className="ada-surface rounded-xl p-5 space-y-4">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Ethiopian Cultural, Holiday &amp; Sacred Themes (Synced to Office App &amp; Cloudflare Portals)
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Transform the full background color palette, surface styling, animated effects, and banners across all office views and member portals with authentic Amharic, Afan Oromo, and English copy.
+              </p>
+            </div>
+            <span className="inline-flex items-center rounded-md bg-slate-100 px-2.5 py-1 font-mono text-[11px] font-bold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+              Active: {(form.holidayTheme || 'none').toUpperCase()}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {/* 1. Standard Official */}
+            <button
+              type="button"
+              onClick={() => handleHolidayThemeChange('none')}
+              className={`group flex flex-col justify-between rounded-xl border p-4 text-left transition-all ${
+                !form.holidayTheme || form.holidayTheme === 'none'
+                  ? 'border-[#0B2C5D] bg-[#EFF6FF] ring-2 ring-[#0B2C5D]/20 dark:border-sky-400 dark:bg-sky-950/35'
+                  : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/70'
+              }`}
+            >
+              <div>
+                <div className="mb-3 grid h-2 grid-cols-3 overflow-hidden rounded-full">
+                  <div className="bg-[#078930]" />
+                  <div className="bg-[#FCDD09]" />
+                  <div className="bg-[#DA121A]" />
+                </div>
+                <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                  Standard Official Desk · መደበኛ · Idilee
+                </p>
+                <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
+                  Clean Adama Heavy Truck Drivers Association corporate workspace year-round.
+                </p>
+              </div>
+              <span className="mt-3 inline-flex items-center text-[11px] font-semibold text-[#0B2C5D] dark:text-sky-300">
+                {!form.holidayTheme || form.holidayTheme === 'none' ? '✓ Currently Active' : 'Select Official Look'}
+              </span>
+            </button>
+
+            {/* 2. Christmas */}
+            <button
+              type="button"
+              onClick={() => handleHolidayThemeChange('christmas')}
+              className={`group relative overflow-hidden rounded-xl border p-4 text-left text-white transition-all bg-gradient-to-br from-[#7F1D1D] via-[#991B1B] to-[#065F46] ${
+                form.holidayTheme === 'christmas'
+                  ? 'border-red-400 ring-2 ring-red-400/50 shadow-lg'
+                  : 'border-red-900/40 opacity-95 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10 flex h-full flex-col justify-between">
+                <div>
+                  <div className="mb-2 flex items-center gap-1.5">
+                    <SantaBadgeSvg className="h-6 w-6" />
+                    <ElfBadgeSvg className="h-5 w-5" />
+                    <CandyCaneSvg className="h-5 w-5" />
+                    <StockingSvg className="h-5 w-5" />
+                  </div>
+                  <p className="text-xs font-extrabold text-amber-200">
+                    Christmas · የገና በዓል · Qillee
+                  </p>
+                  <p className="mt-1 text-[11px] text-rose-100">
+                    Falling snow everywhere, Santa Claus, workshop elves, candy canes &amp; stockings.
+                  </p>
+                </div>
+                <span className="mt-3 inline-flex items-center text-[11px] font-bold text-amber-300">
+                  {form.holidayTheme === 'christmas' ? '✓ Currently Active' : 'Activate Christmas'}
+                </span>
+              </div>
+            </button>
+
+            {/* 3. Christ's Resurrection */}
+            <button
+              type="button"
+              onClick={() => handleHolidayThemeChange('resurrection')}
+              className={`group relative overflow-hidden rounded-xl border p-4 text-left text-white transition-all bg-gradient-to-br from-[#2D1810] via-[#4A2511] to-[#78350F] ${
+                form.holidayTheme === 'resurrection'
+                  ? 'border-amber-300 ring-2 ring-amber-400/50 shadow-lg'
+                  : 'border-amber-900/40 opacity-95 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10 flex h-full flex-col justify-between">
+                <div>
+                  <div className="mb-2 flex items-center gap-1.5">
+                    <CalvaryCrossSvg className="h-6 w-6" />
+                    <LastSupperChaliceSvg className="h-5 w-5" />
+                    <OpenBibleSvg className="h-5 w-5" />
+                  </div>
+                  <p className="text-xs font-extrabold text-amber-200">
+                    Resurrection · ትንሣኤ / ፋሲካ · Du&apos;aa Ka&apos;uu
+                  </p>
+                  <p className="mt-1 text-[11px] text-amber-100">
+                    Calvary Cross dawn glow, Last Supper bread &amp; chalice, and Holy Scripture covenant.
+                  </p>
+                </div>
+                <span className="mt-3 inline-flex items-center text-[11px] font-bold text-amber-300">
+                  {form.holidayTheme === 'resurrection' ? '✓ Currently Active' : 'Activate Resurrection'}
+                </span>
+              </div>
+            </button>
+
+            {/* 4. Enkutatash (Ethiopian New Year) */}
+            <button
+              type="button"
+              onClick={() => handleHolidayThemeChange('enkutatash')}
+              className={`group relative overflow-hidden rounded-xl border p-4 text-left text-white transition-all bg-gradient-to-br from-[#0F2213] via-[#1C4224] to-[#122B17] ${
+                form.holidayTheme === 'enkutatash'
+                  ? 'border-yellow-400 ring-2 ring-yellow-400/50 shadow-lg'
+                  : 'border-yellow-900/40 opacity-95 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10 flex h-full flex-col justify-between">
+                <div>
+                  <div className="mb-2 flex items-center gap-1.5">
+                    <AdeyAbebaSvg className="h-6 w-6" />
+                    <span className="rounded bg-yellow-400/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-yellow-300">
+                      Meskerem 1 · መስከረም 1
+                    </span>
+                  </div>
+                  <p className="text-xs font-extrabold text-yellow-300">
+                    Enkutatash · እንቁጣጣሽ · Bara Haaraa
+                  </p>
+                  <p className="mt-1 text-[11px] text-emerald-100">
+                    Blooming yellow Adey Abeba daisies falling gracefully across highland green fields.
+                  </p>
+                </div>
+                <span className="mt-3 inline-flex items-center text-[11px] font-bold text-yellow-300">
+                  {form.holidayTheme === 'enkutatash' ? '✓ Currently Active' : 'Activate Enkutatash'}
+                </span>
+              </div>
+            </button>
+
+            {/* 5. Irreecha (Oromo Thanksgiving) */}
+            <button
+              type="button"
+              onClick={() => handleHolidayThemeChange('irreecha')}
+              className={`group relative overflow-hidden rounded-xl border p-4 text-left text-white transition-all bg-gradient-to-br from-[#071F17] via-[#133D2D] to-[#0B261C] ${
+                form.holidayTheme === 'irreecha'
+                  ? 'border-emerald-400 ring-2 ring-emerald-400/50 shadow-lg'
+                  : 'border-emerald-900/40 opacity-95 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10 flex h-full flex-col justify-between">
+                <div>
+                  <div className="mb-2 flex items-center gap-1.5">
+                    <IrreechaGrassSvg className="h-6 w-6" />
+                    <span className="rounded bg-emerald-400/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                      Hora Arsadii · ሆራ አርሰዲ
+                    </span>
+                  </div>
+                  <p className="text-xs font-extrabold text-emerald-300">
+                    Irreecha · ኢሬቻ · Galata Waaqaa
+                  </p>
+                  <p className="mt-1 text-[11px] text-teal-100">
+                    Sacred Coqorsa grass, tranquil Lake Hora water ripples, and Thanksgiving peace prayers.
+                  </p>
+                </div>
+                <span className="mt-3 inline-flex items-center text-[11px] font-bold text-emerald-300">
+                  {form.holidayTheme === 'irreecha' ? '✓ Currently Active' : 'Activate Irreecha'}
+                </span>
+              </div>
+            </button>
+
+            {/* 6. Meskel (Finding of True Cross & Demera) */}
+            <button
+              type="button"
+              onClick={() => handleHolidayThemeChange('meskel')}
+              className={`group relative overflow-hidden rounded-xl border p-4 text-left text-white transition-all bg-gradient-to-br from-[#200B05] via-[#3C160B] to-[#260C05] ${
+                form.holidayTheme === 'meskel'
+                  ? 'border-orange-400 ring-2 ring-orange-400/50 shadow-lg'
+                  : 'border-orange-900/40 opacity-95 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10 flex h-full flex-col justify-between">
+                <div>
+                  <div className="mb-2 flex items-center gap-1.5">
+                    <MeskelFlameSvg className="h-6 w-6" />
+                    <span className="rounded bg-orange-400/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-orange-300">
+                      Demera · ደመራ
+                    </span>
+                  </div>
+                  <p className="text-xs font-extrabold text-orange-300">
+                    Meskel · የመስቀል ደመራ · Masqala
+                  </p>
+                  <p className="mt-1 text-[11px] text-amber-100">
+                    Demera bonfire flame, ascending golden embers &amp; True Cross celebration.
+                  </p>
+                </div>
+                <span className="mt-3 inline-flex items-center text-[11px] font-bold text-orange-300">
+                  {form.holidayTheme === 'meskel' ? '✓ Currently Active' : 'Activate Meskel'}
+                </span>
+              </div>
+            </button>
+
+            {/* 7. Timket (Ethiopian Epiphany) */}
+            <button
+              type="button"
+              onClick={() => handleHolidayThemeChange('timket')}
+              className={`group relative overflow-hidden rounded-xl border p-4 text-left text-white transition-all bg-gradient-to-br from-[#061327] via-[#102B5A] to-[#0A1C3B] ${
+                form.holidayTheme === 'timket'
+                  ? 'border-sky-400 ring-2 ring-sky-400/50 shadow-lg'
+                  : 'border-sky-900/40 opacity-95 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10 flex h-full flex-col justify-between">
+                <div>
+                  <div className="mb-2 flex items-center gap-1.5">
+                    <TimketUmbrellaSvg className="h-6 w-6" />
+                    <span className="rounded bg-sky-400/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-300">
+                      Epiphany · ጥምቀት
+                    </span>
+                  </div>
+                  <p className="text-xs font-extrabold text-sky-300">
+                    Timket · ጥምቀት · Cuuphaa
+                  </p>
+                  <p className="mt-1 text-[11px] text-blue-100">
+                    Royal baptismal waters, Debab liturgical umbrellas, and deep sapphire ambiance.
+                  </p>
+                </div>
+                <span className="mt-3 inline-flex items-center text-[11px] font-bold text-sky-300">
+                  {form.holidayTheme === 'timket' ? '✓ Currently Active' : 'Activate Timket'}
+                </span>
+              </div>
+            </button>
+
+            {/* 8. Ethiopian Genna (Orthodox Christmas) */}
+            <button
+              type="button"
+              onClick={() => handleHolidayThemeChange('genna')}
+              className={`group relative overflow-hidden rounded-xl border p-4 text-left text-white transition-all bg-gradient-to-br from-[#191410] via-[#33261C] to-[#201812] ${
+                form.holidayTheme === 'genna'
+                  ? 'border-amber-400 ring-2 ring-amber-400/50 shadow-lg'
+                  : 'border-amber-900/40 opacity-95 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10 flex h-full flex-col justify-between">
+                <div>
+                  <div className="mb-2 flex items-center gap-1.5">
+                    <GennaCandleSvg className="h-6 w-6" />
+                    <span className="rounded bg-amber-400/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
+                      Tahsas 29 · ታኅሣሥ 29
+                    </span>
+                  </div>
+                  <p className="text-xs font-extrabold text-amber-300">
+                    Ethiopian Genna · የገና በዓል · Qillee
+                  </p>
+                  <p className="mt-1 text-[11px] text-amber-100">
+                    Lalibela rock-hewn sanctuary, pure beeswax tuwaf candles &amp; white netela border.
+                  </p>
+                </div>
+                <span className="mt-3 inline-flex items-center text-[11px] font-bold text-amber-300">
+                  {form.holidayTheme === 'genna' ? '✓ Currently Active' : 'Activate Genna'}
+                </span>
+              </div>
+            </button>
+
+            {/* 9. Ramadan & Eid Mubarak */}
+            <button
+              type="button"
+              onClick={() => handleHolidayThemeChange('eid')}
+              className={`group relative overflow-hidden rounded-xl border p-4 text-left text-white transition-all bg-gradient-to-br from-[#041811] via-[#0E3B2A] to-[#062117] ${
+                form.holidayTheme === 'eid'
+                  ? 'border-emerald-400 ring-2 ring-emerald-400/50 shadow-lg'
+                  : 'border-emerald-900/40 opacity-95 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10 flex h-full flex-col justify-between">
+                <div>
+                  <div className="mb-2 flex items-center gap-1.5">
+                    <EidLanternSvg className="h-6 w-6" />
+                    <span className="rounded bg-emerald-400/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                      Eid Mubarak · ኢድ ሙባረክ
+                    </span>
+                  </div>
+                  <p className="text-xs font-extrabold text-emerald-300">
+                    Ramadan &amp; Eid · ረመዳን · Iid Mubaarak
+                  </p>
+                  <p className="mt-1 text-[11px] text-emerald-100">
+                    Glowing brass fanoos lanterns, crescent moon Hilal, and brotherly mutual charity.
+                  </p>
+                </div>
+                <span className="mt-3 inline-flex items-center text-[11px] font-bold text-emerald-300">
+                  {form.holidayTheme === 'eid' ? '✓ Currently Active' : 'Activate Eid Mubarak'}
+                </span>
+              </div>
+            </button>
+
+            {/* 10. Victory of Adwa & Ethiopian Pride */}
+            <button
+              type="button"
+              onClick={() => handleHolidayThemeChange('adwa')}
+              className={`group relative overflow-hidden rounded-xl border p-4 text-left text-white transition-all bg-gradient-to-br from-[#16120E] via-[#2E241C] to-[#1C1510] ${
+                form.holidayTheme === 'adwa'
+                  ? 'border-yellow-400 ring-2 ring-yellow-400/50 shadow-lg'
+                  : 'border-yellow-900/40 opacity-95 hover:opacity-100'
+              }`}
+            >
+              <div className="relative z-10 flex h-full flex-col justify-between">
+                <div>
+                  <div className="mb-2 flex items-center gap-1.5">
+                    <AdwaTricolorSvg className="h-6 w-6" />
+                    <span className="rounded bg-yellow-400/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-yellow-300">
+                      Yekatit 23 · የካቲት 23 · 1896
+                    </span>
+                  </div>
+                  <p className="text-xs font-extrabold text-yellow-300">
+                    Victory of Adwa · የዓድዋ ድል · Aduwaa
+                  </p>
+                  <p className="mt-1 text-[11px] text-yellow-100">
+                    Pan-African tricolor flag, aromatic roast buna coffee &amp; historic Ethiopian triumph.
+                  </p>
+                </div>
+                <span className="mt-3 inline-flex items-center text-[11px] font-bold text-yellow-300">
+                  {form.holidayTheme === 'adwa' ? '✓ Currently Active' : 'Activate Adwa Theme'}
+                </span>
+              </div>
+            </button>
+          </div>
+        </section>
+
         {/* Category & Penalty Preset Managers */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <CategoryManager
@@ -1162,13 +1571,13 @@ export const AdaSettingsView: React.FC<AdaSettingsViewProps> = ({
                   setSyncStatus('Preparing sync...');
                   setIsSyncing(true);
                   try {
-                    await onSaveSettings(form);
+                    await onSaveSettings(form, true);
                     const res = await onPushAllToSupabase(form, (msg) => {
                       setSyncStatus(msg);
                     });
                     setSyncStatus(null);
                     showNotice(
-                      `Uploaded ${res.syncedCount} records to Supabase. New members can sign in with Member ID + PIN 0000.`
+                      `Synced & merged ${res.syncedCount} records with Supabase. New members can sign in with Member ID + PIN 0000.`
                     );
                   } catch (err) {
                     setSyncStatus(null);
@@ -1180,7 +1589,7 @@ export const AdaSettingsView: React.FC<AdaSettingsViewProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B2C5D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#034EA2] disabled:opacity-60 dark:bg-[#034EA2]"
               >
                 <CloudUpload className="h-3.5 w-3.5 text-amber-300" />
-                {isSyncing ? (syncStatus || 'Syncing...') : 'Upload All Offline Data to Supabase'}
+                {isSyncing ? (syncStatus || 'Syncing...') : 'Upload & Sync Data with Supabase'}
               </button>
             )}
             {onPullFromSupabase && (
@@ -1191,9 +1600,9 @@ export const AdaSettingsView: React.FC<AdaSettingsViewProps> = ({
                   setSyncError(null);
                   setIsSyncing(true);
                   try {
-                    await onSaveSettings(form);
+                    await onSaveSettings(form, true);
                     await onPullFromSupabase(form);
-                    showNotice('Pulled latest records from Supabase into offline storage.');
+                    showNotice('Pulled & merged latest records between Supabase and offline storage.');
                   } catch (err) {
                     setSyncError(err instanceof Error ? err.message : 'Sync pull failed.');
                   } finally {
@@ -1228,29 +1637,67 @@ export const AdaSettingsView: React.FC<AdaSettingsViewProps> = ({
 
       {/* Demo Data & Portable Backup Controls */}
       <section className="ada-surface rounded-xl p-5 space-y-4">
-        <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-          {translate(lang, 'backupControlsTitle')}
-        </h2>
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            {translate(lang, 'backupControlsTitle')}
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            Exported files include 100% of member photos, Fayda ID scans, licenses, insurance, signatures, family photos, payment receipts, stamps, and settings for restoring or merging on any other device.
+          </p>
+        </div>
+
+        {backupError && (
+          <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
+            {backupError}
+          </div>
+        )}
+
+        {backupStatus && (
+          <div className="rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2 text-xs font-medium text-sky-800 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-300">
+            {backupStatus}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={() => {
-              downloadJson(`ada-system-backup-${todayIsoDate()}.json`, onBuildBackup());
-              showNotice(translate(lang, 'backupExportedNotice'));
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B2C5D] px-4 py-2 text-xs font-semibold text-white hover:bg-[#034EA2] dark:bg-[#034EA2] dark:hover:bg-sky-600"
+            disabled={isBackingUp}
+            onClick={handleExportBackup}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B2C5D] px-4 py-2 text-xs font-semibold text-white hover:bg-[#034EA2] disabled:opacity-60 dark:bg-[#034EA2] dark:hover:bg-sky-600"
           >
             <Download className="h-3.5 w-3.5 text-amber-300" />
             {translate(lang, 'exportAllJsonBtn')}
           </button>
 
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+          <label
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 ${
+              isBackingUp ? 'pointer-events-none opacity-60' : ''
+            }`}
+          >
             <Upload className="h-3.5 w-3.5" />
             {translate(lang, 'importBackupJsonBtn')}
             <input
               type="file"
               accept=".json,application/json"
-              onChange={handleImportBackup}
+              disabled={isBackingUp}
+              onChange={(e) => handleImportBackup(e, 'replace')}
+              className="hidden"
+            />
+          </label>
+
+          <label
+            title="Combine another PC's backup file with this device without overwriting your newer fields or extra members"
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-4 py-2 text-xs font-semibold text-[#0B2C5D] hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-300 ${
+              isBackingUp ? 'pointer-events-none opacity-60' : ''
+            }`}
+          >
+            <GitMerge className="h-3.5 w-3.5" />
+            Merge From Backup (.json)
+            <input
+              type="file"
+              accept=".json,application/json"
+              disabled={isBackingUp}
+              onChange={(e) => handleImportBackup(e, 'merge')}
               className="hidden"
             />
           </label>
@@ -1258,8 +1705,9 @@ export const AdaSettingsView: React.FC<AdaSettingsViewProps> = ({
           {!confirmReset ? (
             <button
               type="button"
+              disabled={isBackingUp}
               onClick={() => setConfirmReset(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-4 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-900/50 dark:text-red-400"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-4 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60 dark:border-red-900/50 dark:text-red-400"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               {translate(lang, 'resetDemoBtn')}
