@@ -26,7 +26,10 @@ jobs:
           node-version: '22'
 
       - name: Install web dependencies
-        run: npm install --force --no-audit --no-fund
+        run: |
+          npm cache clean --force
+          npm install --omit=dev --force
+          npm install --include=dev --force
 
       - name: Build production web bundle
         run: npm run build
