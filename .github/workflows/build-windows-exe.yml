@@ -26,10 +26,7 @@ jobs:
           node-version: '22'
 
       - name: Install web dependencies
-        run: |
-          npm cache clean --force
-          npm install --omit=dev --force
-          npm install --include=dev --force
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Build production web bundle
         run: npm run build
