@@ -1,0 +1,13 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+desktop/node_modules/
+desktop/dist/
+desktop/build/
+desktop/release/
+

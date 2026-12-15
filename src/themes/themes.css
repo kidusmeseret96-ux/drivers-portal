@@ -1,0 +1,1129 @@
+/* ============================================================================
+   ADAMA HEAVY TRUCK DRIVERS ASSOCIATION — 10-THEME TOKEN & MOTIF ENGINE
+   ============================================================================ */
+
+:root {
+  --bg-main: #f8fafc;
+  --bg-card: linear-gradient(160deg, #ffffff 0%, #f1f5f9 100%);
+  --bg-infobox: #eff6ff;
+  --card-top-accent: #1e40af;
+  --bg-sidebar: #f1f5f9;
+  --bg-header: #0f172a;
+  --text-primary: #0f172a;
+  --text-muted: #475569;
+  --canvas-text: #0f172a;
+  --canvas-muted: #475569;
+  --accent-primary: #1e40af;
+  --accent-secondary: #d97706;
+  --font-heading: 'Inter', 'Noto Sans Ethiopic', 'Ebrima', 'Nyala', sans-serif;
+  --font-body: 'Inter', 'Noto Sans Ethiopic', 'Ebrima', 'Nyala', sans-serif;
+  --font-ethiopic: 'Noto Sans Ethiopic', 'Ebrima', 'Nyala', sans-serif;
+  --card-border: 1px solid #cbd5e1;
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 6px 16px -6px rgba(15, 23, 42, 0.08);
+  --bg-sidebar-footer: #e2e8f0;
+  --sidebar-text: #334155;
+  --sidebar-heading: #0f172a;
+  --sidebar-hover: #e2e8f0;
+  --header-bg: rgba(248, 250, 252, 0.94);
+  --header-text: #0f172a;
+  --header-border: rgba(203, 213, 225, 0.9);
+  --nav-active-bg: #1e40af;
+  --nav-active-text: #ffffff;
+  --nav-active-icon: #fbbf24;
+  --table-head-bg: #eff6ff;
+  --bg-input: #ffffff;
+  --input-border: #cbd5e1;
+}
+
+/* Dark mode override applies cleanly on Standard Official Desk ("none") */
+html.dark:not([data-holiday-theme]),
+html.dark[data-holiday-theme='none'] {
+  --bg-main: #060b14;
+  --bg-card: #0f172a;
+  --bg-infobox: #172554;
+  --card-top-accent: #2563eb;
+  --bg-sidebar: #0b1220;
+  --bg-header: #0b172b;
+  --text-primary: #f1f5f9;
+  --text-muted: #94a3b8;
+  --canvas-text: #f8fafc;
+  --canvas-muted: #94a3b8;
+  --accent-primary: #2563eb;
+  --accent-secondary: #f59e0b;
+  --card-border: 1px solid #1e293b;
+  --card-shadow: 0 2px 12px -2px rgba(0, 0, 0, 0.55);
+  --bg-sidebar-footer: #080e1a;
+  --sidebar-text: #94a3b8;
+  --sidebar-heading: #f8fafc;
+  --sidebar-hover: rgba(30, 41, 59, 0.85);
+  --header-bg: rgba(15, 23, 42, 0.94);
+  --header-text: #f8fafc;
+  --header-border: rgba(30, 41, 59, 0.95);
+  --nav-active-bg: #1e40af;
+  --nav-active-text: #ffffff;
+  --nav-active-icon: #fcd34d;
+  --table-head-bg: rgba(15, 23, 42, 0.85);
+  --bg-input: #020617;
+  --input-border: #334155;
+}
+
+/* ============================================================================
+   1. STANDARD OFFICIAL DESK
+   ============================================================================ */
+[data-holiday-theme='none'] {
+  --bg-main: #f8fafc;
+  --bg-card: linear-gradient(160deg, #ffffff 0%, #f1f5f9 100%);
+  --bg-infobox: #eff6ff;
+  --card-top-accent: #1e40af;
+  --bg-sidebar: #f1f5f9;
+  --bg-header: #0f172a;
+  --text-primary: #0f172a;
+  --text-muted: #475569;
+  --canvas-text: #0f172a;
+  --canvas-muted: #475569;
+  --accent-primary: #1e40af;
+  --accent-secondary: #d97706;
+  --font-heading: 'Inter', 'Noto Sans Ethiopic', 'Ebrima', 'Nyala', sans-serif;
+  --font-body: 'Inter', 'Noto Sans Ethiopic', 'Ebrima', 'Nyala', sans-serif;
+  --font-ethiopic: 'Noto Sans Ethiopic', 'Ebrima', 'Nyala', sans-serif;
+  --card-border: 1px solid #cbd5e1;
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 6px 16px -6px rgba(15, 23, 42, 0.08);
+  --bg-sidebar-footer: #e2e8f0;
+  --sidebar-text: #334155;
+  --sidebar-heading: #0f172a;
+  --sidebar-hover: #e2e8f0;
+  --header-bg: rgba(248, 250, 252, 0.94);
+  --header-text: #0f172a;
+  --header-border: rgba(203, 213, 225, 0.9);
+  --nav-active-bg: #1e40af;
+  --nav-active-text: #ffffff;
+  --nav-active-icon: #fbbf24;
+  --table-head-bg: #eff6ff;
+  --bg-input: #ffffff;
+  --input-border: #cbd5e1;
+}
+
+/* ============================================================================
+   2. CHRISTMAS (የገና በዓል · Qillee)
+   ============================================================================ */
+[data-holiday-theme='christmas'] {
+  --bg-main: #0b3b24;
+  --bg-card: linear-gradient(155deg, #ffe4e6 0%, #fecdd3 48%, #d1fae5 100%);
+  --bg-infobox: linear-gradient(145deg, #fecdd3 0%, #bbf7d0 100%);
+  --card-top-accent: #b91c1c;
+  --bg-sidebar: #082c1b;
+  --bg-header: #7f1d1d;
+  --text-primary: #14261c;
+  --text-muted: #374151;
+  --canvas-text: #fef2f2;
+  --canvas-muted: #a7f3d0;
+  --accent-primary: #b91c1c;
+  --accent-secondary: #f59e0b;
+  --font-heading: 'Playfair Display', 'Noto Serif Ethiopic', 'Nyala', serif;
+  --font-body: 'Plus Jakarta Sans', 'Noto Serif Ethiopic', 'Nyala', sans-serif;
+  --font-ethiopic: 'Noto Serif Ethiopic', 'Nyala', serif;
+  --card-border: 1.5px solid rgba(185, 28, 28, 0.42);
+  --card-shadow: 0 10px 26px -6px rgba(5, 32, 19, 0.48);
+  --bg-sidebar-footer: #062114;
+  --sidebar-text: #dcfce7;
+  --sidebar-heading: #ffffff;
+  --sidebar-hover: rgba(255, 255, 255, 0.14);
+  --header-bg: rgba(127, 29, 29, 0.96);
+  --header-text: #ffffff;
+  --header-border: rgba(245, 158, 11, 0.5);
+  --nav-active-bg: #b91c1c;
+  --nav-active-text: #ffffff;
+  --nav-active-icon: #fcd34d;
+  --table-head-bg: #fecdd3;
+  --bg-input: #ffffff;
+  --input-border: #fca5a5;
+}
+
+/* ============================================================================
+   3. RESURRECTION (ትንሣኤ / ፋሲካ · Du'aa Ka'uu)
+   ============================================================================ */
+[data-holiday-theme='resurrection'] {
+  --bg-main: #581115;
+  --bg-card: linear-gradient(155deg, #fef3c7 0%, #fde68a 55%, #fcd9b6 100%);
+  --bg-infobox: linear-gradient(145deg, #fde68a 0%, #fdba74 100%);
+  --card-top-accent: #d97706;
+  --bg-sidebar: #421014;
+  --bg-header: #6b141a;
+  --text-primary: #292524;
+  --text-muted: #44403c;
+  --canvas-text: #fef3c7;
+  --canvas-muted: #fde68a;
+  --accent-primary: #7f1d1d;
+  --accent-secondary: #d97706;
+  --font-heading: 'Cormorant Garamond', 'Noto Serif Ethiopic', 'Nyala', serif;
+  --font-body: 'Lora', 'Noto Serif Ethiopic', 'Nyala', serif;
+  --font-ethiopic: 'Noto Serif Ethiopic', 'Nyala', serif;
+  --card-border: 1.5px solid rgba(217, 119, 6, 0.5);
+  --card-shadow: 0 10px 26px -6px rgba(45, 10, 12, 0.55);
+  --bg-sidebar-footer: #2e0a0d;
+  --sidebar-text: #fef3c7;
+  --sidebar-heading: #ffffff;
+  --sidebar-hover: rgba(245, 158, 11, 0.2);
+  --header-bg: rgba(88, 17, 21, 0.96);
+  --header-text: #fef3c7;
+  --header-border: rgba(245, 158, 11, 0.48);
+  --nav-active-bg: #b45309;
+  --nav-active-text: #fffbeb;
+  --nav-active-icon: #fef08a;
+  --table-head-bg: #fde68a;
+  --bg-input: #ffffff;
+  --input-border: #d97706;
+}
+
+/* ============================================================================
+   4. ENKUTATASH (መስከረም 1 · እንቁጣጣሽ · Bara Haaraa)
+   ============================================================================ */
+[data-holiday-theme='enkutatash'] {
+  --bg-main: #14532d;
+  --bg-card: linear-gradient(155deg, #fef9c3 0%, #fef08a 52%, #dcfce7 100%);
+  --bg-infobox: linear-gradient(145deg, #fef08a 0%, #bbf7d0 100%);
+  --card-top-accent: #15803d;
+  --bg-sidebar: #0f3d22;
+  --bg-header: #166534;
+  --text-primary: #3b2305;
+  --text-muted: #4d3b16;
+  --canvas-text: #fefce8;
+  --canvas-muted: #fef08a;
+  --accent-primary: #15803d;
+  --accent-secondary: #facc15;
+  --font-heading: 'Plus Jakarta Sans', 'Noto Sans Ethiopic', 'Ebrima', sans-serif;
+  --font-body: 'Plus Jakarta Sans', 'Noto Sans Ethiopic', 'Ebrima', sans-serif;
+  --font-ethiopic: 'Noto Sans Ethiopic', 'Ebrima', sans-serif;
+  --card-border: 1.5px solid rgba(250, 204, 21, 0.55);
+  --card-shadow: 0 10px 26px -6px rgba(10, 46, 23, 0.5);
+  --bg-sidebar-footer: #092c18;
+  --sidebar-text: #dcfce7;
+  --sidebar-heading: #fef08a;
+  --sidebar-hover: rgba(250, 204, 21, 0.22);
+  --header-bg: rgba(20, 83, 45, 0.96);
+  --header-text: #fefce8;
+  --header-border: rgba(250, 204, 21, 0.45);
+  --nav-active-bg: #ca8a04;
+  --nav-active-text: #ffffff;
+  --nav-active-icon: #fef9c3;
+  --table-head-bg: #fef08a;
+  --bg-input: #ffffff;
+  --input-border: #86efac;
+}
+
+/* ============================================================================
+   5. IRREECHA (ሆራ አርሰዲ · ኢሬቻ · Galata Waaqaa)
+   ============================================================================ */
+[data-holiday-theme='irreecha'] {
+  --bg-main: #0f4c4c;
+  --bg-card: linear-gradient(155deg, #ccfbf1 0%, #99f6e4 54%, #dcfce7 100%);
+  --bg-infobox: linear-gradient(145deg, #99f6e4 0%, #bbf7d0 100%);
+  --card-top-accent: #b91c1c;
+  --bg-sidebar: #171717;
+  --bg-header: #171717;
+  --text-primary: #111827;
+  --text-muted: #1f2937;
+  --canvas-text: #f0fdfa;
+  --canvas-muted: #99f6e4;
+  --accent-primary: #b91c1c;
+  --accent-secondary: #0d9488;
+  --font-heading: 'Montserrat', 'Noto Sans Ethiopic', 'Ebrima', sans-serif;
+  --font-body: 'Plus Jakarta Sans', 'Noto Sans Ethiopic', 'Ebrima', sans-serif;
+  --font-ethiopic: 'Noto Sans Ethiopic', 'Ebrima', sans-serif;
+  --card-border: 1.5px solid rgba(13, 148, 136, 0.55);
+  --card-shadow: 0 10px 26px -6px rgba(6, 42, 42, 0.52);
+  --bg-sidebar-footer: #0a0a0a;
+  --sidebar-text: #f5f5f5;
+  --sidebar-heading: #ffffff;
+  --sidebar-hover: rgba(185, 28, 28, 0.3);
+  --header-bg: rgba(23, 23, 23, 0.96);
+  --header-text: #f0fdfa;
+  --header-border: rgba(45, 212, 191, 0.45);
+  --nav-active-bg: #b91c1c;
+  --nav-active-text: #ffffff;
+  --nav-active-icon: #2dd4bf;
+  --table-head-bg: #99f6e4;
+  --bg-input: #ffffff;
+  --input-border: #5eead4;
+}
+
+/* ============================================================================
+   6. MESKEL (ደመራ · የመስቀል ደመራ · Masqala)
+   ============================================================================ */
+[data-holiday-theme='meskel'] {
+  --bg-main: #1c1917;
+  --bg-card: linear-gradient(155deg, #fef3c7 0%, #fde68a 52%, #fed7aa 100%);
+  --bg-infobox: linear-gradient(145deg, #fde68a 0%, #fdba74 100%);
+  --card-top-accent: #ea580c;
+  --bg-sidebar: #161311;
+  --bg-header: #29170d;
+  --text-primary: #1c1917;
+  --text-muted: #44403c;
+  --canvas-text: #fffbeb;
+  --canvas-muted: #fde68a;
+  --accent-primary: #ea580c;
+  --accent-secondary: #fbbf24;
+  --font-heading: 'Lora', 'Noto Serif Ethiopic', 'Nyala', serif;
+  --font-body: 'Lora', 'Noto Serif Ethiopic', 'Nyala', serif;
+  --font-ethiopic: 'Noto Serif Ethiopic', 'Nyala', serif;
+  --card-border: 1.5px solid rgba(234, 88, 12, 0.55);
+  --card-shadow: 0 10px 26px -6px rgba(0, 0, 0, 0.56);
+  --bg-sidebar-footer: #0f0d0c;
+  --sidebar-text: #fde68a;
+  --sidebar-heading: #fffbeb;
+  --sidebar-hover: rgba(234, 88, 12, 0.22);
+  --header-bg: rgba(28, 25, 23, 0.95);
+  --header-text: #fffbeb;
+  --header-border: rgba(251, 191, 36, 0.45);
+  --nav-active-bg: linear-gradient(135deg, #c2410c 0%, #ea580c 52%, #d97706 100%);
+  --nav-active-text: #ffffff;
+  --nav-active-icon: #fef08a;
+  --table-head-bg: #fed7aa;
+  --bg-input: #ffffff;
+  --input-border: #fdba74;
+}
+
+/* ============================================================================
+   7. TIMKET (ጥምቀት · Cuuphaa)
+   ============================================================================ */
+[data-holiday-theme='timket'] {
+  --bg-main: #172e6e;
+  --bg-card: linear-gradient(155deg, #dbeafe 0%, #bfdbfe 55%, #e0f2fe 100%);
+  --bg-infobox: linear-gradient(145deg, #bfdbfe 0%, #bae6fd 100%);
+  --card-top-accent: #dc2626;
+  --bg-sidebar: #1e3a8a;
+  --bg-header: #172554;
+  --text-primary: #0f172a;
+  --text-muted: #1e293b;
+  --canvas-text: #f0f9ff;
+  --canvas-muted: #bae6fd;
+  --accent-primary: #1e3a8a;
+  --accent-secondary: #eab308;
+  --font-heading: 'Cinzel', 'Merriweather', 'Noto Serif Ethiopic', 'Nyala', serif;
+  --font-body: 'Merriweather', 'Noto Serif Ethiopic', 'Nyala', serif;
+  --font-ethiopic: 'Noto Serif Ethiopic', 'Nyala', serif;
+  --card-border: 2px solid rgba(234, 179, 8, 0.5);
+  --card-shadow: 0 10px 26px -6px rgba(10, 22, 61, 0.55), inset 0 0 0 1px rgba(234, 179, 8, 0.35);
+  --bg-sidebar-footer: #172554;
+  --sidebar-text: #dbeafe;
+  --sidebar-heading: #ffffff;
+  --sidebar-hover: rgba(255, 255, 255, 0.16);
+  --header-bg: rgba(23, 37, 84, 0.96);
+  --header-text: #f0f9ff;
+  --header-border: rgba(234, 179, 8, 0.55);
+  --nav-active-bg: #dc2626;
+  --nav-active-text: #ffffff;
+  --nav-active-icon: #fde047;
+  --table-head-bg: #bfdbfe;
+  --bg-input: #ffffff;
+  --input-border: #93c5fd;
+}
+
+/* ============================================================================
+   8. ETHIOPIAN GENNA (ታኅሣሥ 29 · የገና በዓል · Qillee)
+   ============================================================================ */
+[data-holiday-theme='genna'] {
+  --bg-main: #5c2111;
+  --bg-card: linear-gradient(155deg, #fbead6 0%, #f5d5b5 56%, #fef3c7 100%);
+  --bg-infobox: linear-gradient(145deg, #f5d5b5 0%, #fde68a 100%);
+  --card-top-accent: #9a3412;
+  --bg-sidebar: #431407;
+  --bg-header: #7c2d12;
+  --text-primary: #292524;
+  --text-muted: #44403c;
+  --canvas-text: #fff7ed;
+  --canvas-muted: #fde68a;
+  --accent-primary: #9a3412;
+  --accent-secondary: #d97706;
+  --font-heading: 'Crimson Pro', 'Noto Serif Ethiopic', 'Nyala', serif;
+  --font-body: 'Crimson Pro', 'Noto Serif Ethiopic', 'Nyala', serif;
+  --font-ethiopic: 'Noto Serif Ethiopic', 'Nyala', serif;
+  --card-border: 1.5px solid rgba(217, 119, 6, 0.48);
+  --card-shadow: 0 10px 26px -6px rgba(45, 16, 8, 0.55);
+  --bg-sidebar-footer: #2d0d05;
+  --sidebar-text: #ffedd5;
+  --sidebar-heading: #fde68a;
+  --sidebar-hover: rgba(217, 119, 6, 0.24);
+  --header-bg: rgba(124, 45, 18, 0.96);
+  --header-text: #fff7ed;
+  --header-border: rgba(245, 158, 11, 0.45);
+  --nav-active-bg: #d97706;
+  --nav-active-text: #fff7ed;
+  --nav-active-icon: #fef08a;
+  --table-head-bg: #f5d5b5;
+  --bg-input: #ffffff;
+  --input-border: #d97706;
+}
+
+/* ============================================================================
+   9. RAMADAN & EID (ኢድ ሙባረክ · ረመዳን · Iid Mubaarak)
+   ============================================================================ */
+[data-holiday-theme='eid'] {
+  --bg-main: #064e3b;
+  --bg-card: linear-gradient(155deg, #fef3c7 0%, #fde68a 46%, #a7f3d0 100%);
+  --bg-infobox: linear-gradient(145deg, #fde68a 0%, #a7f3d0 100%);
+  --card-top-accent: #d97706;
+  --bg-sidebar: #0f172a;
+  --bg-header: #04392b;
+  --text-primary: #0f172a;
+  --text-muted: #1e293b;
+  --canvas-text: #fffbeb;
+  --canvas-muted: #a7f3d0;
+  --accent-primary: #064e3b;
+  --accent-secondary: #d97706;
+  --font-heading: 'Playfair Display', 'Amiri', 'Noto Sans Ethiopic', serif;
+  --font-body: 'Plus Jakarta Sans', 'Amiri', 'Noto Sans Ethiopic', sans-serif;
+  --font-ethiopic: 'Noto Sans Ethiopic', 'Ebrima', sans-serif;
+  --card-border: 1.5px solid rgba(217, 119, 6, 0.55);
+  --card-shadow: 0 10px 26px -6px rgba(4, 24, 17, 0.55);
+  --bg-sidebar-footer: #080f1d;
+  --sidebar-text: #fef3c7;
+  --sidebar-heading: #fef3c7;
+  --sidebar-hover: rgba(217, 119, 6, 0.2);
+  --header-bg: rgba(15, 23, 42, 0.95);
+  --header-text: #fef3c7;
+  --header-border: rgba(217, 119, 6, 0.5);
+  --nav-active-bg: #064e3b;
+  --nav-active-text: #fef3c7;
+  --nav-active-icon: #f59e0b;
+  --table-head-bg: #fde68a;
+  --bg-input: #ffffff;
+  --input-border: #fcd34d;
+}
+
+/* ============================================================================
+   10. VICTORY OF ADWA (የካቲት 23 · 1896 · የዓድዋ ድል · Aduwaa)
+   ============================================================================ */
+[data-holiday-theme='adwa'] {
+  --bg-main: #35231d;
+  --bg-card: linear-gradient(155deg, #fef3c7 0%, #fde68a 52%, #fecaca 100%);
+  --bg-infobox: linear-gradient(145deg, #fde68a 0%, #fecaca 100%);
+  --card-top-accent: #15803d;
+  --bg-sidebar: #2a1815;
+  --bg-header: #3e2723;
+  --text-primary: #2d1b17;
+  --text-muted: #4a2c23;
+  --canvas-text: #fef9c3;
+  --canvas-muted: #fde68a;
+  --accent-primary: #15803d;
+  --accent-secondary: #dc2626;
+  --font-heading: 'Oswald', 'Merriweather', 'Noto Serif Ethiopic', sans-serif;
+  --font-body: 'Merriweather', 'Noto Serif Ethiopic', 'Nyala', serif;
+  --font-ethiopic: 'Noto Serif Ethiopic', 'Nyala', serif;
+  --card-border: 1.5px solid rgba(234, 179, 8, 0.48);
+  --card-shadow: 0 10px 26px -6px rgba(26, 15, 11, 0.55);
+  --bg-sidebar-footer: #1f110f;
+  --sidebar-text: #fef3c7;
+  --sidebar-heading: #fde047;
+  --sidebar-hover: rgba(234, 179, 8, 0.2);
+  --header-bg: rgba(62, 39, 35, 0.96);
+  --header-text: #fef9c3;
+  --header-border: rgba(234, 179, 8, 0.48);
+  --nav-active-bg: #15803d;
+  --nav-active-text: #ffffff;
+  --nav-active-icon: #fde047;
+  --table-head-bg: #fde68a;
+  --bg-input: #ffffff;
+  --input-border: #d97706;
+}
+
+/* ============================================================================
+   SMOOTH TRANSITIONS, TYPOGRAPHY & CANVAS APPLICATIONS
+   ============================================================================ */
+body,
+.ada-canvas-bg,
+.ada-surface,
+.ada-infobox,
+.ada-themed-sidebar,
+.ada-themed-header,
+.ada-themed-footer,
+.ada-themed-nav-item,
+.ada-themed-primary-btn {
+  transition:
+    background-color 0.3s ease,
+    color 0.3s ease,
+    border-color 0.3s ease,
+    box-shadow 0.3s ease;
+}
+
+body {
+  font-family: var(--font-body);
+  color: var(--text-primary);
+  background-color: var(--bg-main);
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: var(--font-heading);
+}
+
+:lang(am),
+.font-ethiopic {
+  font-family: var(--font-ethiopic);
+}
+
+.ada-canvas-bg {
+  background-color: var(--bg-main);
+  color: var(--text-primary);
+  background-image:
+    radial-gradient(at 15% 8%, rgba(30, 64, 175, 0.06) 0px, transparent 50%),
+    radial-gradient(at 85% 88%, rgba(217, 119, 6, 0.05) 0px, transparent 52%);
+}
+
+[data-holiday-theme='none'] .ada-canvas-bg,
+.ada-canvas-bg[data-holiday-theme='none'] {
+  background-image:
+    radial-gradient(at 14% 8%, rgba(30, 64, 175, 0.08) 0px, transparent 48%),
+    radial-gradient(at 88% 82%, rgba(217, 119, 6, 0.06) 0px, transparent 52%),
+    linear-gradient(to right, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.035) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+}
+
+html.dark[data-holiday-theme='none'] .ada-canvas-bg,
+html.dark .ada-canvas-bg[data-holiday-theme='none'] {
+  background-color: #060b14;
+  background-image:
+    radial-gradient(at 15% 8%, rgba(3, 78, 162, 0.22) 0px, transparent 48%),
+    radial-gradient(at 85% 88%, rgba(180, 83, 9, 0.12) 0px, transparent 52%),
+    linear-gradient(to right, rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+}
+
+[data-holiday-theme='christmas'] .ada-canvas-bg,
+.ada-canvas-bg[data-holiday-theme='christmas'] {
+  background-image:
+    radial-gradient(at 15% 10%, rgba(185, 28, 28, 0.34) 0px, transparent 52%),
+    radial-gradient(at 85% 85%, rgba(245, 158, 11, 0.2) 0px, transparent 55%);
+}
+
+[data-holiday-theme='resurrection'] .ada-canvas-bg,
+.ada-canvas-bg[data-holiday-theme='resurrection'] {
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(251, 191, 36, 0.42) 0px, transparent 58%),
+    radial-gradient(at 85% 90%, rgba(217, 119, 6, 0.26) 0px, transparent 52%);
+}
+
+[data-holiday-theme='enkutatash'] .ada-canvas-bg,
+.ada-canvas-bg[data-holiday-theme='enkutatash'] {
+  background-image:
+    radial-gradient(at 15% 8%, rgba(250, 204, 21, 0.36) 0px, transparent 54%),
+    radial-gradient(at 88% 88%, rgba(34, 197, 94, 0.26) 0px, transparent 55%);
+}
+
+[data-holiday-theme='irreecha'] .ada-canvas-bg,
+.ada-canvas-bg[data-holiday-theme='irreecha'] {
+  background-image:
+    radial-gradient(at 20% 8%, rgba(45, 212, 191, 0.32) 0px, transparent 52%),
+    radial-gradient(at 85% 88%, rgba(185, 28, 28, 0.24) 0px, transparent 52%);
+}
+
+[data-holiday-theme='meskel'] .ada-canvas-bg,
+.ada-canvas-bg[data-holiday-theme='meskel'] {
+  background-image:
+    radial-gradient(circle at 50% 95%, rgba(234, 88, 12, 0.48) 0px, transparent 58%),
+    radial-gradient(at 18% 12%, rgba(251, 191, 36, 0.24) 0px, transparent 50%);
+}
+
+[data-holiday-theme='timket'] .ada-canvas-bg,
+.ada-canvas-bg[data-holiday-theme='timket'] {
+  background-image:
+    radial-gradient(at 14% 8%, rgba(234, 179, 8, 0.26) 0px, transparent 52%),
+    radial-gradient(at 88% 85%, rgba(220, 38, 38, 0.24) 0px, transparent 52%);
+}
+
+[data-holiday-theme='genna'] .ada-canvas-bg,
+.ada-canvas-bg[data-holiday-theme='genna'] {
+  background-image:
+    radial-gradient(at 15% 8%, rgba(245, 158, 11, 0.34) 0px, transparent 52%),
+    radial-gradient(at 85% 90%, rgba(180, 83, 9, 0.28) 0px, transparent 52%);
+}
+
+[data-holiday-theme='eid'] .ada-canvas-bg,
+.ada-canvas-bg[data-holiday-theme='eid'] {
+  background-image:
+    radial-gradient(at 18% 8%, rgba(217, 119, 6, 0.34) 0px, transparent 50%),
+    radial-gradient(at 82% 85%, rgba(15, 23, 42, 0.6) 0px, transparent 55%);
+}
+
+[data-holiday-theme='adwa'] .ada-canvas-bg,
+.ada-canvas-bg[data-holiday-theme='adwa'] {
+  background-image:
+    radial-gradient(at 15% 8%, rgba(21, 128, 61, 0.32) 0px, transparent 48%),
+    radial-gradient(at 85% 15%, rgba(220, 38, 38, 0.26) 0px, transparent 48%),
+    radial-gradient(at 50% 90%, rgba(234, 179, 8, 0.22) 0px, transparent 55%);
+}
+
+/* ============================================================================
+   ELEVATED CARD SURFACES, INFO BOXES & HIGH-CONTRAST FORM/TABLE PROTECTION
+   ============================================================================ */
+.ada-surface {
+  position: relative;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  border: var(--card-border);
+  box-shadow: var(--card-shadow);
+}
+
+.ada-infobox {
+  background: var(--bg-infobox);
+  color: var(--text-primary);
+  border: var(--card-border);
+}
+
+/* Crisp heading & subtitle contrast directly on colored theme canvases */
+[data-holiday-theme]:not([data-holiday-theme='none']) :where(.ada-canvas-bg main) h1.text-slate-900,
+[data-holiday-theme]:not([data-holiday-theme='none']) :where(.ada-canvas-bg main) h2.text-slate-900 {
+  color: var(--canvas-text);
+}
+
+[data-holiday-theme]:not([data-holiday-theme='none']) :where(.ada-canvas-bg main) p.text-slate-500,
+[data-holiday-theme]:not([data-holiday-theme='none']) :where(.ada-canvas-bg main) p.text-slate-600 {
+  color: var(--canvas-muted);
+}
+
+/* When any cultural theme (non-'none') is active, tint cards & inner info boxes
+   with theme-matched gradients and borders while preserving WCAG AA legibility */
+[data-holiday-theme]:not([data-holiday-theme='none']) .ada-surface,
+[data-holiday-theme]:not([data-holiday-theme='none']) .modal-print-dialog {
+  background: var(--bg-card) !important;
+  color: var(--text-primary) !important;
+  border: var(--card-border) !important;
+  border-top: 3px solid var(--card-top-accent) !important;
+  box-shadow: var(--card-shadow) !important;
+}
+
+[data-holiday-theme]:not([data-holiday-theme='none']) .ada-infobox,
+[data-holiday-theme]:not([data-holiday-theme='none']) .ada-surface .ada-infobox,
+[data-holiday-theme]:not([data-holiday-theme='none']) .modal-print-dialog .ada-infobox {
+  background: var(--bg-infobox) !important;
+  color: var(--text-primary) !important;
+  border: var(--card-border) !important;
+}
+
+[data-holiday-theme]:not([data-holiday-theme='none'])
+  .ada-surface
+  :is(div, p)[class*='bg-white']:not(.rounded-full):not(.ada-keep-white):not([class*='bg-white/10']):not([class*='bg-white/20']),
+[data-holiday-theme]:not([data-holiday-theme='none'])
+  .ada-surface
+  :is(div, p)[class*='bg-slate-50']:not(.rounded-full):not(.ada-keep-white),
+[data-holiday-theme]:not([data-holiday-theme='none'])
+  .modal-print-dialog
+  :is(div, p)[class*='bg-white']:not(.rounded-full):not(.ada-keep-white),
+[data-holiday-theme]:not([data-holiday-theme='none'])
+  .modal-print-dialog
+  :is(div, p)[class*='bg-slate-50']:not(.rounded-full):not(.ada-keep-white) {
+  background: var(--bg-infobox) !important;
+  border: var(--card-border) !important;
+  color: var(--text-primary) !important;
+}
+
+[data-holiday-theme]:not([data-holiday-theme='none']) .ada-surface h1,
+[data-holiday-theme]:not([data-holiday-theme='none']) .ada-surface h2,
+[data-holiday-theme]:not([data-holiday-theme='none']) .ada-surface h3,
+[data-holiday-theme]:not([data-holiday-theme='none']) .ada-surface h4,
+[data-holiday-theme]:not([data-holiday-theme='none']) .ada-surface p.text-slate-500,
+[data-holiday-theme]:not([data-holiday-theme='none']) .ada-surface p.text-slate-600,
+[data-holiday-theme]:not([data-holiday-theme='none']) .ada-surface td,
+[data-holiday-theme]:not([data-holiday-theme='none']) .ada-surface label,
+[data-holiday-theme]:not([data-holiday-theme='none']) .modal-print-dialog h1,
+[data-holiday-theme]:not([data-holiday-theme='none']) .modal-print-dialog h2,
+[data-holiday-theme]:not([data-holiday-theme='none']) .modal-print-dialog h3,
+[data-holiday-theme]:not([data-holiday-theme='none']) .modal-print-dialog h4,
+[data-holiday-theme]:not([data-holiday-theme='none']) .modal-print-dialog p.text-slate-500,
+[data-holiday-theme]:not([data-holiday-theme='none']) .modal-print-dialog p.text-slate-600,
+[data-holiday-theme]:not([data-holiday-theme='none']) .modal-print-dialog td,
+[data-holiday-theme]:not([data-holiday-theme='none']) .modal-print-dialog label {
+  color: var(--text-primary);
+}
+
+[data-holiday-theme]:not([data-holiday-theme='none']) .ada-surface thead tr,
+[data-holiday-theme]:not([data-holiday-theme='none']) .modal-print-dialog thead tr {
+  background-color: var(--table-head-bg) !important;
+  color: var(--text-primary) !important;
+}
+
+[data-holiday-theme]:not([data-holiday-theme='none']) .ada-surface input:not([type='checkbox']):not([type='radio']),
+[data-holiday-theme]:not([data-holiday-theme='none']) .ada-surface select,
+[data-holiday-theme]:not([data-holiday-theme='none']) .ada-surface textarea,
+[data-holiday-theme]:not([data-holiday-theme='none']) .modal-print-dialog input:not([type='checkbox']):not([type='radio']),
+[data-holiday-theme]:not([data-holiday-theme='none']) .modal-print-dialog select,
+[data-holiday-theme]:not([data-holiday-theme='none']) .modal-print-dialog textarea {
+  background-color: var(--bg-input) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--input-border) !important;
+}
+
+/* Preserve white/gold readable text on dark gradient theme selector cards inside .ada-surface */
+[data-holiday-theme]:not([data-holiday-theme='none']) .ada-surface button.text-white p,
+[data-holiday-theme]:not([data-holiday-theme='none']) .ada-surface button.text-white span {
+  color: inherit;
+}
+
+/* Keep header username readable against dark cultural headers */
+[data-holiday-theme]:not([data-holiday-theme='none']) .ada-themed-header span.text-slate-800 {
+  color: var(--header-text) !important;
+}
+
+/* Preserve crisp dark text inside MemberSelfPortal top tab container when non-none */
+[data-holiday-theme]:not([data-holiday-theme='none']) .ada-canvas-bg main .ada-surface button.text-slate-600 {
+  color: var(--text-primary);
+}
+
+/* Theme-driven Sidebar, Header & Navigation */
+.ada-themed-sidebar {
+  background-color: var(--bg-sidebar);
+  color: var(--sidebar-text);
+  border-color: var(--header-border);
+}
+
+.ada-themed-brand {
+  background-color: var(--bg-header);
+  color: #ffffff;
+}
+
+.ada-themed-footer {
+  background-color: var(--bg-sidebar-footer);
+  border-color: var(--header-border);
+  color: var(--sidebar-text);
+}
+
+.ada-themed-header {
+  background-color: var(--header-bg);
+  color: var(--header-text);
+  border-color: var(--header-border);
+}
+
+.ada-themed-nav-item {
+  color: var(--sidebar-text);
+}
+
+.ada-themed-nav-item:hover {
+  background-color: var(--sidebar-hover);
+  color: var(--sidebar-heading);
+}
+
+.ada-themed-nav-item[data-active='true'] {
+  background: var(--nav-active-bg);
+  color: var(--nav-active-text);
+  box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.25);
+}
+
+.ada-themed-nav-item[data-active='true'] svg {
+  color: var(--nav-active-icon);
+}
+
+.ada-themed-primary-btn {
+  background: var(--accent-primary);
+  color: #ffffff;
+}
+
+.ada-themed-primary-btn:hover {
+  filter: brightness(1.08);
+}
+
+/* ============================================================================
+   CULTURAL CARD BORDERS, RIBBONS & DIVIDER PATTERNS
+   ============================================================================ */
+
+/* Christmas: Candy-cane border accent on active tabs & stripes */
+[data-holiday-theme='christmas'] .ada-themed-nav-item[data-active='true'] {
+  border-left: 4px solid #ffffff;
+  background-image: linear-gradient(90deg, #b91c1c 0%, #991b1b 85%, #15803d 100%);
+}
+
+.holiday-candy-stripe {
+  background: repeating-linear-gradient(
+    -45deg,
+    #dc2626 0px,
+    #dc2626 10px,
+    #ffffff 10px,
+    #ffffff 20px,
+    #15803d 20px,
+    #15803d 30px
+  );
+}
+
+.holiday-gold-stripe {
+  background: linear-gradient(90deg, #92400e 0%, #f59e0b 28%, #fef3c7 50%, #f59e0b 72%, #78350f 100%);
+}
+
+/* Enkutatash & Genna: Authentic Ethiopian woven Tibeb border */
+.theme-tibeb-border {
+  height: 5px;
+  width: 100%;
+  background: repeating-linear-gradient(
+    90deg,
+    #15803d 0px,
+    #15803d 10px,
+    #facc15 10px,
+    #facc15 20px,
+    #dc2626 20px,
+    #dc2626 30px,
+    #ffffff 30px,
+    #ffffff 36px
+  );
+}
+
+/* Irreecha: Oromo Gadaa Beadwork Trim */
+.theme-gadaa-trim {
+  height: 5px;
+  width: 100%;
+  background: repeating-linear-gradient(
+    90deg,
+    #171717 0px,
+    #171717 14px,
+    #b91c1c 14px,
+    #b91c1c 28px,
+    #ffffff 28px,
+    #ffffff 38px,
+    #0d9488 38px,
+    #0d9488 46px
+  );
+}
+
+/* Adwa: Pan-African Green-Yellow-Red Ribbon */
+.theme-adwa-ribbon {
+  height: 5px;
+  width: 100%;
+  background: linear-gradient(90deg, #15803d 0%, #15803d 33.3%, #eab308 33.3%, #eab308 66.6%, #dc2626 66.6%, #dc2626 100%);
+}
+
+/* Timket: Royal blue-and-gold double border */
+[data-holiday-theme='timket'] .ada-surface {
+  outline: 2px solid rgba(234, 179, 8, 0.42);
+  outline-offset: -5px;
+}
+
+/* Eid: Low-opacity 8-pointed geometric star lattice layered over themed gradient */
+[data-holiday-theme='eid'] .ada-surface {
+  background:
+    radial-gradient(circle at 18px 18px, rgba(217, 119, 6, 0.085) 2px, transparent 2.5px) 0 0 / 36px 36px,
+    radial-gradient(circle at 0px 0px, rgba(6, 78, 59, 0.06) 1.5px, transparent 2px) 0 0 / 36px 36px,
+    var(--bg-card) !important;
+}
+
+/* ============================================================================
+   COMPOSITOR-ONLY AMBIENT ANIMATIONS + PAUSE GUARDRAILS
+   ============================================================================ */
+@keyframes ada-snowfall-a {
+  0% {
+    transform: translate3d(-12px, -8vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.96;
+  }
+  50% {
+    transform: translate3d(26px, 50vh, 0) rotate(170deg);
+  }
+  92% {
+    opacity: 0.96;
+  }
+  100% {
+    transform: translate3d(-8px, 108vh, 0) rotate(340deg);
+    opacity: 0;
+  }
+}
+
+@keyframes ada-snowfall-b {
+  0% {
+    transform: translate3d(14px, -10vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.92;
+  }
+  50% {
+    transform: translate3d(-28px, 48vh, 0) rotate(-160deg);
+  }
+  90% {
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(18px, 108vh, 0) rotate(-320deg);
+    opacity: 0;
+  }
+}
+
+@keyframes ada-daisy-drift {
+  0% {
+    transform: translate3d(-10px, -8vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.95;
+  }
+  50% {
+    transform: translate3d(24px, 50vh, 0) rotate(130deg);
+  }
+  90% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(-12px, 106vh, 0) rotate(260deg);
+    opacity: 0;
+  }
+}
+
+@keyframes ada-ember-rise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.85);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.98;
+  }
+  50% {
+    transform: translate3d(16px, -46vh, 0) scale(1.15);
+    opacity: 0.92;
+  }
+  85% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(-20px, -94vh, 0) scale(1.3);
+    opacity: 0;
+  }
+}
+
+@keyframes ada-mote-rise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.7);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  80% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate3d(18px, -86vh, 0) scale(1.25);
+    opacity: 0;
+  }
+}
+
+@keyframes ada-droplet-fall {
+  0% {
+    transform: translate3d(0, -8vh, 0) scale(0.9);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.88;
+  }
+  85% {
+    opacity: 0.82;
+  }
+  100% {
+    transform: translate3d(12px, 104vh, 0) scale(1.05);
+    opacity: 0;
+  }
+}
+
+@keyframes ada-ribbon-drift {
+  0% {
+    transform: translate3d(-10px, -8vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.92;
+  }
+  88% {
+    opacity: 0.88;
+  }
+  100% {
+    transform: translate3d(26px, 104vh, 0) rotate(280deg);
+    opacity: 0;
+  }
+}
+
+@keyframes ada-star-twinkle {
+  0%,
+  100% {
+    transform: scale(0.75) rotate(0deg);
+    opacity: 0.35;
+  }
+  50% {
+    transform: scale(1.25) rotate(18deg);
+    opacity: 0.98;
+  }
+}
+
+@keyframes ada-water-ripple {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.65;
+  }
+  70% {
+    opacity: 0.28;
+  }
+  100% {
+    transform: scale(1.48);
+    opacity: 0;
+  }
+}
+
+@keyframes ada-lantern-sway {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+
+@keyframes ada-steam-wisp {
+  0% {
+    transform: translate3d(0, 6px, 0) scale(0.88);
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(6px, -18px, 0) scale(1.18);
+    opacity: 0;
+  }
+}
+
+@keyframes ada-float-gentle {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes ada-sleigh-glide {
+  0%,
+  100% {
+    transform: translate3d(-10px, 0, 0);
+  }
+  50% {
+    transform: translate3d(14px, -4px, 0);
+  }
+}
+
+@keyframes ada-dawn-pulse {
+  0%,
+  100% {
+    opacity: 0.58;
+  }
+  50% {
+    opacity: 0.92;
+  }
+}
+
+.ada-snowflake-a {
+  animation: ada-snowfall-a linear infinite;
+  will-change: transform, opacity;
+}
+
+.ada-snowflake-b {
+  animation: ada-snowfall-b linear infinite;
+  will-change: transform, opacity;
+}
+
+.ada-daisy-flake {
+  animation: ada-daisy-drift linear infinite;
+  will-change: transform, opacity;
+}
+
+.ada-ember-spark {
+  animation: ada-ember-rise linear infinite;
+  will-change: transform, opacity;
+}
+
+.ada-mote-rise {
+  animation: ada-mote-rise linear infinite;
+  will-change: transform, opacity;
+}
+
+.ada-droplet-fall {
+  animation: ada-droplet-fall linear infinite;
+  will-change: transform, opacity;
+}
+
+.ada-ribbon-drift {
+  animation: ada-ribbon-drift linear infinite;
+  will-change: transform, opacity;
+}
+
+.ada-star-twinkle {
+  animation: ada-star-twinkle 3.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.ada-water-ripple {
+  animation: ada-water-ripple 5.2s ease-out infinite;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.ada-lantern-sway {
+  animation: ada-lantern-sway 4.5s ease-in-out infinite;
+  transform-origin: top center;
+  will-change: transform;
+}
+
+.ada-steam-wisp {
+  animation: ada-steam-wisp 3.2s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.ada-float-gentle {
+  animation: ada-float-gentle 4s ease-in-out infinite;
+}
+
+.ada-sleigh-glide {
+  animation: ada-sleigh-glide 6.5s ease-in-out infinite;
+}
+
+.ada-dawn-pulse {
+  animation: ada-dawn-pulse 4.8s ease-in-out infinite;
+}
+
+/* User animation pause override & prefers-reduced-motion */
+[data-theme-animations='paused'] .ada-snowflake-a,
+[data-theme-animations='paused'] .ada-snowflake-b,
+[data-theme-animations='paused'] .ada-daisy-flake,
+[data-theme-animations='paused'] .ada-ember-spark,
+[data-theme-animations='paused'] .ada-mote-rise,
+[data-theme-animations='paused'] .ada-droplet-fall,
+[data-theme-animations='paused'] .ada-ribbon-drift,
+[data-theme-animations='paused'] .ada-star-twinkle,
+[data-theme-animations='paused'] .ada-water-ripple,
+[data-theme-animations='paused'] .ada-lantern-sway,
+[data-theme-animations='paused'] .ada-steam-wisp,
+[data-theme-animations='paused'] .ada-float-gentle,
+[data-theme-animations='paused'] .ada-sleigh-glide,
+[data-theme-animations='paused'] .ada-dawn-pulse {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ada-snowflake-a,
+  .ada-snowflake-b,
+  .ada-daisy-flake,
+  .ada-ember-spark,
+  .ada-mote-rise,
+  .ada-droplet-fall,
+  .ada-ribbon-drift,
+  .ada-star-twinkle,
+  .ada-water-ripple,
+  .ada-lantern-sway,
+  .ada-steam-wisp,
+  .ada-float-gentle,
+  .ada-sleigh-glide,
+  .ada-dawn-pulse {
+    animation: none !important;
+  }
+}
