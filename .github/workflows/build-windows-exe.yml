@@ -28,6 +28,9 @@ jobs:
       - name: Install web dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund
 
+      - name: Rebuild native modules
+        run: npm rebuild
+
       - name: Build production web bundle
         run: npm run build
         env:
