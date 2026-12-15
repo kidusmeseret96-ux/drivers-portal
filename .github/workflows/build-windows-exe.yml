@@ -26,10 +26,11 @@ jobs:
           node-version: '22'
 
       - name: Install web dependencies
-        run: npm install --legacy-peer-deps --no-audit --no-fund
-
-      - name: Rebuild native modules
-        run: npm rebuild
+        shell: bash
+        run: |
+          rm -f package-lock.json
+          npm install --no-audit --no-fund
+          npm install @rolldown/binding-win32-x64-msvc@1.5.0 --no-save --no-audit --no-fund
 
       - name: Build production web bundle
         run: npm run build
